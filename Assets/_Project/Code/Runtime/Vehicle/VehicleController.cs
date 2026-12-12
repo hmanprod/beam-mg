@@ -1,4 +1,5 @@
 using BeamMG.Runtime.Collision;
+using BeamMG.Runtime.Input;
 using BeamMG.Simulation;
 using BeamMG.Simulation.SoftBody;
 using BeamMG.Simulation.Vehicle;
@@ -20,6 +21,8 @@ namespace BeamMG.Runtime.Vehicle
         public Vector3 SpawnPosition = new Vector3(0f, 2f, -250f);
         public float MaxDeltaTime = 1f / 30f;
         public bool InputEnabled = true;
+        public bool AutoSimulate = true;
+        public IVehicleInputSource InputSource;
 
         [Header("Réglage visuel local")]
         public Vector3 ModelOffset = new Vector3(0f, 0.14f, 0f);
@@ -58,7 +61,7 @@ namespace BeamMG.Runtime.Vehicle
 
         private void Update()
         {
-            if (Vehicle == null)
+            if (Vehicle == null || !AutoSimulate)
                 return;
 
             ReadInput();
@@ -71,10 +74,35 @@ namespace BeamMG.Runtime.Vehicle
             UpdateVisuals();
         }
 
+        /// <summary>Avance la simulation d'un pas fixe (tests/scénarios).</summary>
+        public void SimulateStep(float deltaTime)
+        {
+            if (Vehicle == null || deltaTime <= 0f)
+                return;
+
+            if (InputSource != null)
+            {
+                Vehicle.Throttle = Mathf.Clamp01(InputSource.Throttle);
+                Vehicle.Steering = Mathf.Clamp(InputSource.Steering, -1f, 1f);
+                Vehicle.Brake = Mathf.Clamp01(InputSource.Brake);
+            }
+
+            Vehicle.Step(deltaTime);
+            UpdateVisuals();
+        }
+
         private void ReadInput()
         {
             if (!InputEnabled)
                 return;
+
+            if (InputSource != null)
+            {
+                Vehicle.Throttle = Mathf.Clamp01(InputSource.Throttle);
+                Vehicle.Steering = Mathf.Clamp(InputSource.Steering, -1f, 1f);
+                Vehicle.Brake = Mathf.Clamp01(InputSource.Brake);
+                return;
+            }
 
             float throttle = 0f;
             float brake = 0f;
@@ -112,10 +140,18 @@ namespace BeamMG.Runtime.Vehicle
             Vehicle.Steering = Mathf.Clamp(steer, -1f, 1f);
         }
 
-        private void ResetVehicle()
+        public void ResetToSpawn()
         {
+            if (Vehicle == null)
+                return;
+
             Vehicle.Reset(ToFloat3(SpawnPosition));
             UpdateVisuals();
+        }
+
+        private void ResetVehicle()
+        {
+            ResetToSpawn();
         }
 
         private void UpdateVisuals()

@@ -123,6 +123,7 @@ beam-mg/
 ├─ docs/
 │  ├─ ETUDE.md          # étude concept / faisabilité / maps
 │  ├─ BEAMNG-RESOURCES.md  # outils BeamNG réutilisables
+│  ├─ AGENT-TOOLING.md  # harness, captures, Unity CLI/MCP
 │  ├─ CREDITS.md        # attributions et licences (à tenir à jour)
 │  ├─ adr/              # décisions d'architecture (NNNN-titre.md)
 │  ├─ legal/            # accords écrits avec les auteurs de mods
@@ -230,9 +231,12 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 
 - Tests EditMode pour le solveur : conservation de l'énergie, erreur de contrainte,
   comportement au yield, rupture de beams, stabilité sur 10 000 pas.
-- Tests PlayMode : une voiture spawn, roule 100 m, freine, ne s'explose pas.
+- Tests PlayMode : scène `TestMap` + scénario `VehicleScenarioRunner`
+  (accélération, captures PNG, rapport JSON).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (19 tests EditMode + 1 test PlayMode, dont le benchmark Burst).
+  (19 tests EditMode + 2 tests PlayMode, dont le benchmark Burst).
+- Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
+  d'entrée (`docs/AGENT-TOOLING.md`).
 - Scène de benchmark dédiée (`Assets/_Project/Scenes/Bench_Physics.unity`) avec
   budget mesuré.
 - Map de test : `Assets/_Project/Scenes/TestMap.unity`, greybox généré par
@@ -261,6 +265,11 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 5. Lancer les tests concernés et rapporter les chiffres de perf.
 6. Mettre à jour `docs/CREDITS.md` si un asset est ajouté.
 7. Ne jamais « corriger » la physique en trichant dans le rendu ou l'UI.
+8. Pour un changement visuel ou gameplay : lancer un scénario, lire
+   `report.json`, puis **inspecter réellement** les captures PNG. Ne jamais
+   déclarer « validé » sans image inspectée.
+9. Les scénarios utilisent un **pas fixe** (1/60 s), pas `Time.deltaTime`, pour
+   être reproductibles.
 
 ## 12. Roadmap résumée
 
@@ -278,7 +287,7 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 Détail, estimations et risques : `docs/ETUDE.md`.
 
 État au 2026-12-12 : spike solveur, véhicule prototype, scène de test et
-**Mistral local** validés (19 tests EditMode + 1 PlayMode ; châssis 200 nodes à
+**Mistral local** validés (19 tests EditMode + 2 PlayMode ; châssis 200 nodes à
 **1,76 ms Burst**, véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes /
 783 beams à ~12,9 m/s après 2 s). Aucun asset BeamNG n'est commité. Prochaine
 étape : collisions avec les props, réglage du ressenti et rendu.
@@ -293,4 +302,5 @@ Détail, estimations et risques : `docs/ETUDE.md`.
 - Dépôt : <https://github.com/hmanprod/beam-mg>
 - Map de test : `docs/maps/test-map.md`
 - Ressources BeamNG réutilisables : `docs/BEAMNG-RESOURCES.md`
+- Harness agent : `docs/AGENT-TOOLING.md`
 - Maps Madagascar communautaires : voir `docs/ETUDE.md` §3.4–3.5

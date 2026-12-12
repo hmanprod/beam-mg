@@ -13,7 +13,7 @@ qui roule, accélère, freine et tourne. Intégration locale de la Mistral
 (148 nodes, 783 beams, traction avant, modèle OBJ) : 12,9 m/s après 2 s.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, R = reset.
 Murs, rampes et barrières sont collisionnables via `SoftBodyBox`.
-19 tests EditMode + 1 PlayMode verts. Le lab BeamNG local n'est pas versionné
+19 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 
 ## Documentation
@@ -23,6 +23,8 @@ Murs, rampes et barrières sont collisionnables via `SoftBodyBox`.
   stratégie d'import des maps.
 - [`docs/BEAMNG-RESOURCES.md`](docs/BEAMNG-RESOURCES.md) — outils et ressources
   BeamNG réutilisables (MapNG, JBeam Studio, etc.).
+- [`docs/AGENT-TOOLING.md`](docs/AGENT-TOOLING.md) — harness de scénarios,
+  télémétrie, captures et Unity CLI/MCP.
 - [`docs/CREDITS.md`](docs/CREDITS.md) — attributions et licences.
 - [`docs/maps/test-map.md`](docs/maps/test-map.md) — spécification de la map de test.
 - [`docs/adr/`](docs/adr/) — décisions d'architecture.

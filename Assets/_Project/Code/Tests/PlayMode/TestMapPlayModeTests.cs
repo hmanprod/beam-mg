@@ -1,4 +1,6 @@
 using System.Collections;
+using System.IO;
+using BeamMG.Runtime.Testing;
 using BeamMG.Runtime.Vehicle;
 using NUnit.Framework;
 using UnityEngine;
@@ -45,6 +47,52 @@ namespace BeamMG.Tests.PlayMode
             Assert.That(controller.Vehicle.Center.IsFinite, Is.True);
             Assert.That(Mathf.Abs(controller.Vehicle.Speed), Is.GreaterThan(2f),
                 "le véhicule n'avance pas");
+        }
+
+        [UnityTest]
+        public IEnumerator ScenarioRunner_AcceleratesAndCaptures()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+
+            VehicleController controller = Object.FindFirstObjectByType<VehicleController>();
+            Assert.That(controller, Is.Not.Null);
+
+            var runner = controller.gameObject.AddComponent<VehicleScenarioRunner>();
+            var capture = controller.gameObject.AddComponent<VehicleCaptureService>();
+
+            string output = Path.Combine(
+                Application.persistentDataPath,
+                "beam-mg-tests",
+                "playmode-accel");
+            if (Directory.Exists(output))
+                Directory.Delete(output, true);
+
+            runner.Controller = controller;
+            runner.Capture = capture;
+            runner.Scenario = new VehicleScenario
+            {
+                Name = "playmode-accel",
+                SettleSeconds = 0.6f,
+                DurationSeconds = 1.8f,
+                Throttle = 1f,
+                CaptureAtSeconds = 1f,
+                OutputFolder = output,
+                StepsPerFrame = 4,
+            };
+
+            yield return runner.RunScenario();
+
+            Assert.That(runner.LastReport, Is.Not.Null);
+            Assert.That(runner.LastReport.Success, Is.True);
+            Assert.That(runner.LastReport.Final.SpeedKmh, Is.GreaterThan(10f));
+            Assert.That(runner.LastReport.Screenshots.Length, Is.GreaterThan(0));
+
+            for (int i = 0; i < runner.LastReport.Screenshots.Length; i++)
+                Assert.That(File.Exists(runner.LastReport.Screenshots[i]), Is.True);
+
+            Assert.That(File.Exists(Path.Combine(output, "report.json")), Is.True);
         }
     }
 }
