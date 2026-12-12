@@ -1,7 +1,7 @@
 # AGENTS.md — beam-mg
 
 > Mémoire projet pour les agents IA. **À lire avant toute modification.**
-> Dernière mise à jour : 2026-12-11
+> Dernière mise à jour : 2026-12-12
 
 ---
 
@@ -10,6 +10,8 @@
 **beam-mg** est un sandbox de conduite et de crash inspiré de BeamNG.drive, ancré à
 Madagascar. Le cœur du jeu est la **physique soft-body** (déformation et rupture
 réelles), pas la course chronométrée.
+
+Dépôt canonique : <https://github.com/hmanprod/beam-mg>.
 
 - Vision retenue : **sandbox crash + freeroam à Madagascar** (voir `docs/ETUDE.md` §1).
 - Cible initiale : **desktop** (Windows x64 en priorité, macOS pour le dev).
@@ -40,9 +42,9 @@ Toute demande qui élargit ce périmètre doit être discutée et documentée da
 
 | Brique | Choix |
 |---|---|
-| Moteur | Unity 6.7 LTS (6000.7) |
-| Pipeline de rendu | **URP** (pas HDRP : compatibilité mobile future) |
-| Input | Input System (manette, clavier, volant) |
+| Moteur | Unity 6.7 LTS (6000.7.0f1) |
+| Pipeline de rendu | **URP 17.7** (pas HDRP : compatibilité mobile future) |
+| Input | Input System 6.7 (manette, clavier, volant) |
 | Caméras | Cinemachine |
 | Routes | Package **Splines** |
 | Streaming / assets | Addressables |
@@ -52,6 +54,10 @@ Toute demande qui élargit ce périmètre doit être discutée et documentée da
 | Audio | Unity Audio au départ, FMOD envisagé si besoin |
 | Tests | Unity Test Framework (EditMode + PlayMode) |
 | Web (démo) | Unity Web, WebGPU/WebGL2, Burst multithread, headers COOP/COEP |
+
+État des packages au 2026-12-12 : URP 17.7 et Input System 6.7 installés ;
+Burst 1.8.25 (dépendance) — **passer à ≥ 1.8.26 avant une build web**.
+Cinemachine, Splines et Addressables sont à ajouter aux phases concernées.
 
 **Règle d'or** : les packages s'ajoutent un par un, avec justification. Pas de package
 « au cas où ».
@@ -116,7 +122,8 @@ beam-mg/
 │  ├─ ETUDE.md          # étude concept / faisabilité / maps
 │  ├─ CREDITS.md        # attributions et licences (à tenir à jour)
 │  ├─ adr/              # décisions d'architecture (NNNN-titre.md)
-│  └─ legal/            # accords écrits avec les auteurs de mods
+│  ├─ legal/            # accords écrits avec les auteurs de mods
+│  └─ maps/             # specs de maps (test-map.md)
 ├─ Assets/
 │  └─ _Project/         # tout le contenu maison
 │     ├─ Art/
@@ -128,6 +135,9 @@ beam-mg/
 ├─ Packages/
 └─ ProjectSettings/
 ```
+
+`Assets/` hors `_Project/` contient le template Unity (Settings, Scenes,
+TutorialInfo) : ne pas y ajouter de contenu de jeu.
 
 ## 8. Assets et licences — RÈGLES DURES
 
@@ -206,7 +216,10 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 - Tests EditMode pour le solveur : conservation de l'énergie, erreur de contrainte,
   comportement au yield, rupture de beams, stabilité sur 10 000 pas.
 - Tests PlayMode : une voiture spawn, roule 100 m, freine, ne s'explose pas.
-- Scène de benchmark dédiée (`Scenes/Bench_Physics`) avec budget mesuré.
+- Scène de benchmark dédiée (`Assets/_Project/Scenes/Bench_Physics.unity`) avec
+  budget mesuré.
+- Map de test : `Assets/_Project/Scenes/TestMap.unity`, spécifiée dans
+  `docs/maps/test-map.md`.
 - Aucun merge si les tests du solveur échouent.
 - Profiler Unity avant/après toute optimisation ; joindre les chiffres au commit.
 
@@ -237,6 +250,7 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 |---|---|---|
 | P0 | Cadrage, docs, git + LFS, spike solveur 1 semaine | go/no-go physique |
 | P1 | Prototype soft-body (XPBD, déformation, rupture) | 1 caisse qui crash à 60 fps |
+| P1.5 | Map de test (proving ground) | terrain d'essai 700 × 700 m |
 | P2 | Conduite : moteur, pneus, suspension, inputs | boucle de conduite |
 | P3 | Pipeline carte OSM → Blender → Unity | quartier Analakely/Anosy |
 | P4 | Vertical slice | 1 voiture + 1 map + 1 scénario |
@@ -252,4 +266,6 @@ Détail, estimations et risques : `docs/ETUDE.md`.
 - Licence OSM : <https://www.openstreetmap.org/copyright>
 - Unity Web : multithreading Burst <https://docs.unity.com/en-us/engine/6000.6/manual/platform-specific/webgl/develop/web-multithreading/burst>
 - Unity Web : WebGPU <https://docs.unity.com/en-us/engine/6000.6/manual/platform-specific/webgl/develop/graphics>
+- Dépôt : <https://github.com/hmanprod/beam-mg>
+- Map de test : `docs/maps/test-map.md`
 - Maps Madagascar communautaires : voir `docs/ETUDE.md` §3.4–3.5
