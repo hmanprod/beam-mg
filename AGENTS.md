@@ -198,6 +198,10 @@ Règles :
 
 En cas de doute : **demander avant d'intégrer**. Un asset douteux bloque la sortie.
 
+Lab de référence local : voir `docs/adr/0005-reference-lab.md`. Aucun asset
+BeamNG n'est commité ; les fichiers vivent dans `Reference/` (gitignoré) et les
+builds internes ne sont pas distribués.
+
 Outils et formats réutilisables (MapNG, JBeam Studio, parseurs JBeam) :
 voir `docs/BEAMNG-RESOURCES.md`.
 
@@ -273,10 +277,11 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 
 Détail, estimations et risques : `docs/ETUDE.md`.
 
-État au 2026-12-12 : spike solveur, véhicule prototype et scène de test jouable
-validés (15 tests EditMode + 1 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
-véhicule 75 nodes à 3,25 ms managé). Prochaine étape : collisions avec les props,
-réglage du ressenti et rendu.
+État au 2026-12-12 : spike solveur, véhicule prototype, scène de test et
+**Mistral local** validés (15 tests EditMode + 1 PlayMode ; châssis 200 nodes à
+**1,76 ms Burst**, véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes /
+783 beams à ~12,9 m/s après 2 s). Aucun asset BeamNG n'est commité. Prochaine
+étape : collisions avec les props, réglage du ressenti et rendu.
 
 ## 13. Références
 

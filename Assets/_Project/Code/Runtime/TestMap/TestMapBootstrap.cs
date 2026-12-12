@@ -183,8 +183,11 @@ namespace BeamMG.Runtime.TestMap
             var vehicleGo = new GameObject("Vehicle");
             var controller = vehicleGo.AddComponent<VehicleController>();
 
-            SoftBodyVehicle vehicle = SoftBodyVehicle.CreatePrototype(
-                new Float3(spawn.x, spawn.y, spawn.z));
+            VehicleDefinition definition = VehicleDefinitionLoader.LoadFromStreamingAssets("BeamNG/mistral.json");
+            SoftBodyVehicle vehicle = definition != null
+                ? SoftBodyVehicle.CreateFromDefinition(definition, new Float3(spawn.x, spawn.y, spawn.z))
+                : SoftBodyVehicle.CreatePrototype(new Float3(spawn.x, spawn.y, spawn.z));
+
             controller.Initialize(vehicle, spawn);
 
             return controller;

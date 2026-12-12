@@ -18,10 +18,14 @@ namespace BeamMG.Runtime.Vehicle
 
         public Vector3 SpawnPosition = new Vector3(0f, 2f, -250f);
         public float MaxDeltaTime = 1f / 30f;
+        public bool InputEnabled = true;
 
         private Quaternion[] _wheelBaseRotations;
         private Material _chassisMaterial;
         private Material _wheelMaterial;
+        private GameObject _modelInstance;
+        private Vector3 _initialCenter;
+        private Vector3 _spawnCenter;
 
         public void Initialize(SoftBodyVehicle vehicle, Vector3 spawnPosition)
         {
@@ -40,6 +44,10 @@ namespace BeamMG.Runtime.Vehicle
                 WheelVisuals[i] = CreateWheelVisual(i);
                 _wheelBaseRotations[i] = Quaternion.Euler(0f, 0f, 90f);
             }
+
+            _initialCenter = ToVector3(Vehicle.Center);
+            _spawnCenter = spawnPosition;
+            TryLoadMistralModel();
 
             UpdateVisuals();
         }
@@ -61,6 +69,9 @@ namespace BeamMG.Runtime.Vehicle
 
         private void ReadInput()
         {
+            if (!InputEnabled)
+                return;
+
             float throttle = 0f;
             float brake = 0f;
             float steer = 0f;
@@ -113,12 +124,21 @@ namespace BeamMG.Runtime.Vehicle
 
             ChassisVisual.SetPositionAndRotation(position, rotation);
 
+            if (_modelInstance != null)
+            {
+                Vector3 delta = position - _initialCenter;
+                _modelInstance.transform.SetPositionAndRotation(
+                    _spawnCenter + delta,
+                    rotation);
+            }
+
             for (int i = 0; i < Vehicle.Wheels.Length; i++)
             {
                 Wheel wheel = Vehicle.Wheels[i];
                 SoftBodyNode anchor = Vehicle.World.Nodes[wheel.Anchor];
+                float restLength = wheel.RestLength > 0f ? wheel.RestLength : Vehicle.RestLength;
                 Vector3 wheelPosition = ToVector3(anchor.Position)
-                                        - ToVector3(Vehicle.Up) * (Vehicle.RestLength - wheel.Compression);
+                                        - ToVector3(Vehicle.Up) * (restLength - wheel.Compression);
 
                 WheelVisuals[i].SetPositionAndRotation(
                     wheelPosition,
@@ -126,12 +146,67 @@ namespace BeamMG.Runtime.Vehicle
             }
         }
 
+        private void TryLoadMistralModel()
+        {
+            GameObject prefab = Resources.Load<GameObject>("BeamNG/Mistral/kajzercolt");
+            if (prefab == null)
+                return;
+
+            _modelInstance = Instantiate(prefab, transform);
+            _modelInstance.name = "MistralModel";
+            _modelInstance.transform.SetPositionAndRotation(_spawnCenter, Quaternion.identity);
+
+            MeshRenderer[] renderers = _modelInstance.GetComponentsInChildren<MeshRenderer>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Material[] materials = renderers[i].sharedMaterials;
+                for (int m = 0; m < materials.Length; m++)
+                    materials[m] = ToUrpMaterial(materials[m]);
+                renderers[i].sharedMaterials = materials;
+            }
+
+            MeshRenderer chassisRenderer = ChassisVisual.GetComponent<MeshRenderer>();
+            if (chassisRenderer != null)
+                chassisRenderer.enabled = false;
+
+            Transform cabin = ChassisVisual.Find("Cabin");
+            if (cabin != null)
+            {
+                MeshRenderer cabinRenderer = cabin.GetComponent<MeshRenderer>();
+                if (cabinRenderer != null)
+                    cabinRenderer.enabled = false;
+            }
+        }
+
+        private static Material ToUrpMaterial(Material source)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+                return source;
+
+            Color color = new Color(0.55f, 0.55f, 0.55f);
+            if (source != null && source.HasProperty("_Color"))
+                color = source.color;
+
+            var material = new Material(shader);
+            material.color = color;
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", color);
+            return material;
+        }
+
         private Transform CreateChassisVisual()
         {
             GameObject chassis = GameObject.CreatePrimitive(PrimitiveType.Cube);
             chassis.name = "ChassisVisual";
             chassis.transform.SetParent(transform, false);
-            chassis.transform.localScale = new Vector3(1.8f, 1.2f, 4.2f);
+
+            Float3 size = Vehicle.Size;
+            chassis.transform.localScale = new Vector3(
+                Mathf.Max(0.5f, size.X),
+                Mathf.Max(0.5f, size.Y),
+                Mathf.Max(0.5f, size.Z));
+
             RemoveCollider(chassis);
             chassis.GetComponent<MeshRenderer>().sharedMaterial = _chassisMaterial;
 
@@ -148,16 +223,19 @@ namespace BeamMG.Runtime.Vehicle
 
         private Transform CreateWheelVisual(int index)
         {
-            GameObject wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            wheel.name = $"Wheel_{index}";
-            wheel.transform.SetParent(transform, false);
-            wheel.transform.localScale = new Vector3(
-                Vehicle.WheelRadius * 2f,
-                Vehicle.WheelRadius * 0.7f,
-                Vehicle.WheelRadius * 2f);
-            RemoveCollider(wheel);
-            wheel.GetComponent<MeshRenderer>().sharedMaterial = _wheelMaterial;
-            return wheel.transform;
+            Wheel wheel = Vehicle.Wheels[index];
+            float radius = wheel.Radius > 0f ? wheel.Radius : Vehicle.WheelRadius;
+
+            GameObject wheelObject = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            wheelObject.name = $"Wheel_{index}";
+            wheelObject.transform.SetParent(transform, false);
+            wheelObject.transform.localScale = new Vector3(
+                radius * 2f,
+                radius * 0.7f,
+                radius * 2f);
+            RemoveCollider(wheelObject);
+            wheelObject.GetComponent<MeshRenderer>().sharedMaterial = _wheelMaterial;
+            return wheelObject.transform;
         }
 
         private static void RemoveCollider(GameObject go)

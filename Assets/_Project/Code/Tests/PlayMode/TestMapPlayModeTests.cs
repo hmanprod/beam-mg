@@ -22,6 +22,11 @@ namespace BeamMG.Tests.PlayMode
             Assert.That(controller.ChassisVisual, Is.Not.Null, "visuel du châssis absent");
             Assert.That(controller.WheelVisuals.Length, Is.EqualTo(4));
 
+            Transform model = controller.transform.Find("MistralModel");
+            Debug.Log(model != null
+                ? "Modèle Mistral local chargé"
+                : "Visuel prototype (aucun asset local Mistral)");
+
             float startY = controller.Vehicle.Center.Y;
             yield return new WaitForSeconds(1.0f);
 
@@ -29,6 +34,17 @@ namespace BeamMG.Tests.PlayMode
             Assert.That(controller.Vehicle.Center.Y, Is.GreaterThan(0.5f),
                 "le véhicule est passé sous le sol");
             Assert.That(controller.Vehicle.Center.Y, Is.LessThan(startY + 1f));
+
+            controller.InputEnabled = false;
+            controller.Vehicle.Throttle = 1f;
+            yield return new WaitForSeconds(2.0f);
+
+            Debug.Log($"Vehicle test: speed={controller.Vehicle.Speed:0.00} m/s, " +
+                      $"center={controller.Vehicle.Center}, nodes={controller.Vehicle.World.NodeCount}");
+
+            Assert.That(controller.Vehicle.Center.IsFinite, Is.True);
+            Assert.That(Mathf.Abs(controller.Vehicle.Speed), Is.GreaterThan(2f),
+                "le véhicule n'avance pas");
         }
     }
 }

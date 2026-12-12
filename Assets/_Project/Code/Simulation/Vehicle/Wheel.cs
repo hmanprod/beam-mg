@@ -18,6 +18,12 @@ namespace BeamMG.Simulation.Vehicle
         public float SpinAngle;
         public float AngularVelocity;
 
+        // Paramètres spécifiques à la roue (0 = utiliser les valeurs du véhicule).
+        public float RestLength;
+        public float SpringK;
+        public float DamperC;
+        public float Radius;
+
         public Wheel(int anchor, bool isFront, bool isLeft, bool isDriven)
         {
             Anchor = anchor;

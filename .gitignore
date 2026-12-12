@@ -125,3 +125,15 @@ ehthumbs.db
 Thumbs.db
 TestResults/
 *.xml.tmp
+
+# Lab de référence BeamNG — local uniquement, jamais commité
+/Reference/
+/Builds/Reference/
+/Assets/ThirdParty/BeamNG/
+/Assets/StreamingAssets/BeamNG/
+/Assets/Resources/BeamNG/
+*.jbeam
+*.pc
+
+/Assets/Resources/BeamNG.meta
+/Assets/StreamingAssets/BeamNG.meta

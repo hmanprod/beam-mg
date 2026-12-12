@@ -6,12 +6,14 @@ cassent et perdent des pièces.
 
 ## Statut
 
-**P1 — première scène jouable.** Projet Unity 6.7 (URP 17.7, Input System 6.7)
-avec solveur soft-body XPBD : 200 nodes / 1 312 beams à **1,76 ms/frame** (Burst).
-Véhicule prototype (75 nodes, 4 suspensions raycast) qui roule, accélère, freine
-et tourne. Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette,
-R = reset. 15 tests EditMode + 1 PlayMode verts. Prochaine étape : collisions
-avec les props, ressenti et rendu.
+**P1 — première scène jouable + Mistral local.** Projet Unity 6.7 (URP 17.7,
+Input System 6.7) avec solveur soft-body XPBD : 200 nodes / 1 312 beams à
+**1,76 ms/frame** (Burst). Véhicule prototype (75 nodes, 4 suspensions raycast)
+qui roule, accélère, freine et tourne. Intégration locale de la Mistral
+(148 nodes, 783 beams, traction avant, modèle OBJ) : 12,9 m/s après 2 s.
+Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, R = reset.
+15 tests EditMode + 1 PlayMode verts. Le lab BeamNG local n'est pas versionné
+(ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 
 ## Documentation
 

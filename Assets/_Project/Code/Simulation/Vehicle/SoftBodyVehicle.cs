@@ -58,6 +58,33 @@ namespace BeamMG.Simulation.Vehicle
             }
         }
 
+        public Float3 Size
+        {
+            get
+            {
+                if (World.NodeCount == 0)
+                    return Float3.Zero;
+
+                Float3 min = World.Nodes[0].Position;
+                Float3 max = min;
+
+                for (int i = 1; i < World.NodeCount; i++)
+                {
+                    Float3 position = World.Nodes[i].Position;
+                    min = new Float3(
+                        MathF.Min(min.X, position.X),
+                        MathF.Min(min.Y, position.Y),
+                        MathF.Min(min.Z, position.Z));
+                    max = new Float3(
+                        MathF.Max(max.X, position.X),
+                        MathF.Max(max.Y, position.Y),
+                        MathF.Max(max.Z, position.Z));
+                }
+
+                return max - min;
+            }
+        }
+
         public float Speed
         {
             get
@@ -92,7 +119,8 @@ namespace BeamMG.Simulation.Vehicle
         }
 
         public void Step(float deltaTime)
-        {            if (deltaTime <= 0f)
+        {
+            if (deltaTime <= 0f)
                 return;
 
             Throttle = Clamp01(Throttle);
@@ -135,8 +163,13 @@ namespace BeamMG.Simulation.Vehicle
         {
             SoftBodyNode anchor = World.Nodes[wheel.Anchor];
 
-            float wheelCenterY = anchor.Position.Y - RestLength;
-            float penetration = (World.GroundHeight + WheelRadius) - wheelCenterY;
+            float restLength = wheel.RestLength > 0f ? wheel.RestLength : RestLength;
+            float radius = wheel.Radius > 0f ? wheel.Radius : WheelRadius;
+            float springK = wheel.SpringK > 0f ? wheel.SpringK : SpringK;
+            float damperC = wheel.DamperC > 0f ? wheel.DamperC : DamperC;
+
+            float wheelCenterY = anchor.Position.Y - restLength;
+            float penetration = (World.GroundHeight + radius) - wheelCenterY;
 
             if (penetration <= 0f)
             {
@@ -150,7 +183,7 @@ namespace BeamMG.Simulation.Vehicle
             }
 
             float compression = Math.Min(penetration, Travel);
-            float normalForce = SpringK * compression - DamperC * anchor.Velocity.Y;
+            float normalForce = springK * compression - damperC * anchor.Velocity.Y;
             normalForce = Clamp(normalForce, 0f, MaxNormalForce);
 
             wheel.IsGrounded = true;
@@ -186,7 +219,7 @@ namespace BeamMG.Simulation.Vehicle
 
             wheel.SlipAngle = slipAngle;
             wheel.SlipRatio = longitudinalSpeed / 20f;
-            wheel.AngularVelocity = longitudinalSpeed / WheelRadius;
+            wheel.AngularVelocity = longitudinalSpeed / radius;
 
             World.AddForce(
                 wheel.Anchor,
@@ -219,6 +252,82 @@ namespace BeamMG.Simulation.Vehicle
             }
 
             return best;
+        }
+
+        public static SoftBodyVehicle CreateFromDefinition(VehicleDefinition definition, Float3 center)
+        {
+            if (definition?.Nodes == null || definition.Nodes.Length == 0)
+                throw new ArgumentException("Définition sans nodes.", nameof(definition));
+
+            var world = new SoftBodyWorld();
+
+            for (int i = 0; i < definition.Nodes.Length; i++)
+            {
+                VehicleNodeDefinition node = definition.Nodes[i];
+                world.AddNode(
+                    center + new Float3(node.X, node.Y, node.Z),
+                    node.Mass,
+                    node.Radius > 0f ? node.Radius : 0.05f);
+            }
+
+            if (definition.Beams != null)
+            {
+                for (int i = 0; i < definition.Beams.Length; i++)
+                {
+                    VehicleBeamDefinition beam = definition.Beams[i];
+                    if (beam.A < 0 || beam.A >= world.NodeCount ||
+                        beam.B < 0 || beam.B >= world.NodeCount ||
+                        beam.A == beam.B)
+                        continue;
+
+                    Float3 a = world.Nodes[beam.A].Position;
+                    Float3 b = world.Nodes[beam.B].Position;
+                    float restLength = (b - a).Magnitude;
+                    if (restLength < 1e-4f)
+                        continue;
+
+                    world.AddBeam(
+                        beam.A,
+                        beam.B,
+                        restLength,
+                        compliance: 0f,
+                        damping: 0.05f,
+                        yieldStrain: 0.1f,
+                        breakStrain: 10f);
+                }
+            }
+
+            if (world.BeamCount == 0)
+                throw new ArgumentException("Définition sans beams valides.", nameof(definition));
+
+            int wheelCount = definition.Wheels?.Length ?? 0;
+            var wheels = new Wheel[wheelCount];
+
+            for (int i = 0; i < wheelCount; i++)
+            {
+                VehicleWheelDefinition definitionWheel = definition.Wheels[i];
+                if (definitionWheel.Anchor < 0 || definitionWheel.Anchor >= world.NodeCount)
+                    throw new ArgumentException($"Ancrage de roue {i} invalide.", nameof(definition));
+
+                wheels[i] = new Wheel(
+                    definitionWheel.Anchor,
+                    definitionWheel.IsFront,
+                    definitionWheel.IsLeft,
+                    definitionWheel.IsDriven)
+                {
+                    RestLength = definitionWheel.RestLength,
+                    SpringK = definitionWheel.Spring,
+                    DamperC = definitionWheel.Damp,
+                    Radius = definitionWheel.Radius,
+                };
+            }
+
+            world.GroundHeight = 0f;
+            world.GlobalDamping = 0.1f;
+            world.Substeps = 8;
+            world.Iterations = 6;
+
+            return new SoftBodyVehicle(world, wheels);
         }
 
         public static SoftBodyVehicle CreatePrototype(Float3 center)

@@ -700,6 +700,20 @@ n'est pas repris.
 - Aucun asset de véhicule BeamNG/AC n'entre dans le dépôt sans licence explicite
   archivée.
 
+## 4.10 Lab local Mistral (R&D)
+
+Une Mistral (auteur kajzer) a été extraite localement pour apprendre :
+
+- 148 nodes, 783 beams, 980 kg, traction avant ;
+- suspension avant 27 000 N/m / 3 800 Ns/m, arrière 21 000 / 3 000 ;
+- moteur 1.3 SOHC, couple max ~139 Nm ;
+- modèle OBJ converti depuis le DAE pour la visualisation.
+
+Cette intégration est **locale et non versionnée** : voir
+`docs/adr/0005-reference-lab.md`. Sans les fichiers locaux, le jeu retombe sur le
+prototype à boîte. Aucun asset n'est commité ; une licence écrite ou un
+remplacement est requis avant toute release.
+
 ---
 
 # 5. Décisions restant à documenter (ADR)
