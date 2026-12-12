@@ -722,8 +722,9 @@ Une Mistral (auteur kajzer) a été extraite localement pour apprendre :
 - modèle OBJ converti depuis le DAE pour la visualisation.
 
 Cette intégration est **locale et non versionnée** : voir
-`docs/adr/0005-reference-lab.md`. Sans les fichiers locaux, le jeu retombe sur le
-prototype à boîte. Aucun asset n'est commité ; une licence écrite ou un
+`docs/adr/0005-reference-lab.md`. Le mesh est filtré sur la config `base_gx`
+(pas d'aileron ni de pièces rally/race) ; le fichier OBJ reste gitignoré.
+Sans les fichiers locaux, le jeu retombe sur le prototype à boîte. Aucun asset n'est commité ; une licence écrite ou un
 remplacement est requis avant toute release.
 
 ---

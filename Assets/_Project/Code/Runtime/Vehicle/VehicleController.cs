@@ -170,7 +170,9 @@ namespace BeamMG.Runtime.Vehicle
         }
 
         private void TryLoadMistralModel()        {
-            GameObject prefab = Resources.Load<GameObject>("BeamNG/Mistral/kajzercolt");
+            GameObject prefab = Resources.Load<GameObject>("BeamNG/Mistral/kajzercolt_base");
+            if (prefab == null)
+                prefab = Resources.Load<GameObject>("BeamNG/Mistral/kajzercolt");
             if (prefab == null)
                 return;
 
