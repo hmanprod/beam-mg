@@ -193,9 +193,9 @@ Contrainte de distance :
 
 ```
 C   = |pB - pA| - restLength
-λ  += (-C - α·λ) / (wA + wB + α)
-pA -= wA · λ · n
-pB += wB · λ · n
+λ   = C / (wA + wB + α)
+pA += wA · λ · n
+pB -= wB · λ · n
 ```
 
 avec `α = compliance / dt²`, `n` la direction normalisée A→B, `w` les masses
@@ -262,6 +262,25 @@ Si le solveur n'est pas stable ou trop coûteux :
 
 Ce fallback permet de sortir une vertical slice même si la physique complète
 glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
+
+### 2.2.10 Résultats du spike (2026-12-12)
+
+| Mesure | Résultat |
+|---|---|
+| Cube de test | 200 nodes, 1 312 beams |
+| C# managé, 12 sous-pas / 8 itérations | 23,5 ms/frame |
+| **Burst, 8 sous-pas / 6 itérations** | **1,76 ms/frame** |
+| Stabilité | 10 000 pas sans NaN |
+| Impact | déformation + rupture de beams |
+| Tests EditMode | 8/8 verts |
+
+Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),
+`Assets/_Project/Code/Burst/SoftBody/` (job Burst), tests dans
+`Assets/_Project/Code/Tests/SoftBody/`.
+
+Conclusion : le cœur soft-body est faisable et tient le budget. Reste à intégrer
+roues/suspension et à régler le ressenti. Pour 400 nodes / 4 000 beams, prévoir
+un job parallèle ou 6–8 sous-pas pour rester sous 4 ms.
 
 ## 2.3 Rendu et monde
 

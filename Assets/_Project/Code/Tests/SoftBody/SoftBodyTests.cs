@@ -1,0 +1,271 @@
+using System;
+using System.Diagnostics;
+using BeamMG.Simulation;
+using BeamMG.Simulation.Burst;
+using BeamMG.Simulation.SoftBody;
+using NUnit.Framework;
+
+namespace BeamMG.Tests.SoftBody
+{
+    public sealed class SoftBodyTests
+    {
+        private static SoftBodyWorld CreateBox(Float3 center) =>
+            SoftBodyBuilder.CreateBox(
+                new Float3(2f, 2f, 2f),
+                5, 5, 5,
+                100f,
+                center,
+                yieldStrain: 0.5f,
+                breakStrain: 10f);
+
+        private static bool AllNodesFinite(SoftBodyWorld world)
+        {
+            for (int i = 0; i < world.NodeCount; i++)
+            {
+                SoftBodyNode node = world.Nodes[i];
+                if (!node.Position.IsFinite || !node.PreviousPosition.IsFinite || !node.Velocity.IsFinite)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static void LogState(SoftBodyWorld world, int frame)
+        {
+            Float3 center = Float3.Zero;
+            float maxSpeed = 0f;
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+
+            for (int i = 0; i < world.NodeCount; i++)
+            {
+                SoftBodyNode node = world.Nodes[i];
+                center += node.Position;
+                maxSpeed = Math.Max(maxSpeed, node.Velocity.Magnitude);
+                minY = Math.Min(minY, node.Position.Y);
+                maxY = Math.Max(maxY, node.Position.Y);
+            }
+
+            center /= world.NodeCount;
+            TestContext.WriteLine(
+                $"frame={frame} com={center} maxSpeed={maxSpeed:0.00} minY={minY:0.000} maxY={maxY:0.000}");
+        }
+
+        [Test]
+        public void DistanceConstraint_ConvergesToRestLength()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 16,
+            };
+
+            int a = world.AddNode(Float3.Zero, 0f);
+            int b = world.AddNode(new Float3(2f, 0f, 0f), 1f);
+            world.AddBeam(a, b, 1f);
+
+            for (int i = 0; i < 60; i++)
+                world.Step(1f / 60f);
+
+            Float3 delta = world.NodeAt(b).Position - world.NodeAt(a).Position;
+            Assert.That(delta.Magnitude, Is.EqualTo(1f).Within(0.02f));
+        }
+
+        [Test]
+        public void Box_FallsAndRestsOnGround()
+        {
+            SoftBodyWorld world = CreateBox(new Float3(0f, 5f, 0f));
+            world.Substeps = 8;
+            world.Iterations = 6;
+
+            for (int i = 0; i < 240; i++)
+            {
+                world.Step(1f / 60f);
+
+                if (i % 60 == 0)
+                    LogState(world, i);
+            }
+
+            Assert.That(AllNodesFinite(world), Is.True, "positions non finies");
+
+            float minY = float.MaxValue;
+            float maxSpeed = 0f;
+            int maxIndex = -1;
+            int nearGround = 0;
+            for (int i = 0; i < world.NodeCount; i++)
+            {
+                SoftBodyNode node = world.Nodes[i];
+                minY = Math.Min(minY, node.Position.Y);
+                float speed = node.Velocity.Magnitude;
+                if (speed > maxSpeed)
+                {
+                    maxSpeed = speed;
+                    maxIndex = i;
+                }
+                if (node.Position.Y <= node.Radius + 0.02f)
+                    nearGround++;
+            }
+
+            SoftBodyNode fastest = world.Nodes[maxIndex];
+            TestContext.WriteLine(
+                $"minY={minY:0.000} maxSpeed={maxSpeed:0.000} node={maxIndex} " +
+                $"pos={fastest.Position} vel={fastest.Velocity} nearGround={nearGround}/{world.NodeCount}");
+
+            Assert.That(minY, Is.GreaterThan(-0.1f), "le cube est passé sous le sol");
+            Assert.That(maxSpeed, Is.LessThan(5f), "le cube ne se stabilise pas");
+        }
+
+        [Test]
+        public void Box_IsStableOver10000Steps()
+        {
+            SoftBodyWorld world = SoftBodyBuilder.CreateBox(
+                new Float3(4f, 4f, 4f),
+                4, 4, 4,
+                200f,
+                new Float3(0f, 3f, 0f),
+                yieldStrain: 0.05f,
+                breakStrain: 10f);
+
+            world.Substeps = 4;
+            world.Iterations = 4;
+
+            for (int i = 0; i < 10000; i++)
+                world.Step(1f / 60f);
+
+            Assert.That(AllNodesFinite(world), Is.True, "explosion numérique");
+
+            for (int i = 0; i < world.NodeCount; i++)
+            {
+                Float3 position = world.Nodes[i].Position;
+                Assert.That(position.Magnitude, Is.LessThan(1000f), "node parti à l'infini");
+            }
+        }
+
+        [Test]
+        public void Yield_ExtendsRestLength()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 0,
+                PlasticCreep = 0.5f,
+            };
+
+            int a = world.AddNode(Float3.Zero, 0f);
+            int b = world.AddNode(new Float3(3f, 0f, 0f), 1f);
+            int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.1f, breakStrain: 10f);
+
+            world.Step(1f / 60f);
+
+            Assert.That(world.BeamAt(beam).RestLength, Is.GreaterThan(1.5f));
+        }
+
+        [Test]
+        public void Break_MarksBeamBroken()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 0,
+            };
+
+            int a = world.AddNode(Float3.Zero, 0f);
+            int b = world.AddNode(new Float3(10f, 0f, 0f), 1f);
+            int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.2f, breakStrain: 0.5f);
+
+            world.Step(1f / 60f);
+
+            Assert.That(world.BeamAt(beam).IsBroken, Is.True);
+        }
+
+        [Test]
+        public void Impact_DeformsOrBreaksBeams()
+        {
+            SoftBodyWorld world = SoftBodyBuilder.CreateBox(
+                new Float3(2f, 2f, 2f),
+                5, 5, 5,
+                100f,
+                new Float3(0f, 8f, 0f),
+                yieldStrain: 0.02f,
+                breakStrain: 0.4f);
+
+            world.Substeps = 8;
+            world.Iterations = 6;
+
+            for (int i = 0; i < 180; i++)
+                world.Step(1f / 60f);
+
+            int damaged = 0;
+            for (int i = 0; i < world.BeamCount; i++)
+            {
+                SoftBodyBeam beam = world.Beams[i];
+                if (beam.IsBroken || MathF.Abs(beam.RestLength - beam.InitialRestLength) > 1e-4f)
+                    damaged++;
+            }
+
+            Assert.That(damaged, Is.GreaterThan(0), "aucune déformation après impact");
+        }
+
+        [Test]
+        public void Benchmark_200Nodes_1000Beams()
+        {
+            SoftBodyWorld world = SoftBodyBuilder.CreateBox(
+                new Float3(4f, 1.5f, 2f),
+                5, 5, 8,
+                1200f,
+                new Float3(0f, 2f, 0f));
+
+            world.Substeps = 12;
+            world.Iterations = 8;
+
+            for (int i = 0; i < 10; i++)
+                world.Step(1f / 60f);
+
+            const int frames = 120;
+            var stopwatch = Stopwatch.StartNew();
+            for (int i = 0; i < frames; i++)
+                world.Step(1f / 60f);
+            stopwatch.Stop();
+
+            double msPerFrame = stopwatch.Elapsed.TotalMilliseconds / frames;
+
+            TestContext.WriteLine(
+                $"SoftBody benchmark: nodes={world.NodeCount}, beams={world.BeamCount}, " +
+                $"substeps={world.Substeps}, iterations={world.Iterations}, " +
+                $"{msPerFrame:0.00} ms/frame (managed C#, sans Burst)");
+
+            Assert.That(world.NodeCount, Is.EqualTo(200));
+            Assert.That(world.BeamCount, Is.GreaterThan(1000));
+            Assert.That(AllNodesFinite(world), Is.True);
+            // Seuil de non-régression en C# managé (éditeur, sans Burst).
+            // La cible < 2 ms/frame de l'ADR 0004 sera mesurée avec Burst.
+            Assert.That(msPerFrame, Is.LessThan(30.0), "régression de performance majeure");
+        }
+        [Test]
+        public void Benchmark_Burst_200Nodes_1000Beams()
+        {
+            SoftBodyWorld world = SoftBodyBuilder.CreateBox(
+                new Float3(4f, 1.5f, 2f),
+                5, 5, 8,
+                1200f,
+                new Float3(0f, 2f, 0f));
+
+            world.Substeps = 8;
+            world.Iterations = 6;
+
+            double msPerFrame = SoftBodyBurstRunner.Benchmark(world, 120, 1f / 60f);
+
+            TestContext.WriteLine(
+                $"SoftBody Burst benchmark: nodes={world.NodeCount}, beams={world.BeamCount}, " +
+                $"substeps={world.Substeps}, iterations={world.Iterations}, " +
+                $"{msPerFrame:0.00} ms/frame");
+
+            Assert.That(AllNodesFinite(world), Is.True);
+            Assert.That(msPerFrame, Is.LessThan(4.0),
+                "cible ADR < 2 ms/frame, tolérance éditeur");
+        }
+    }
+}

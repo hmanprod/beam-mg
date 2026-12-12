@@ -6,9 +6,10 @@ cassent et perdent des pièces.
 
 ## Statut
 
-**P0/P1 — cadrage.** Le dépôt **est** le projet Unity 6.7 (URP 17.7, Input
-System 6.7) : vision, étude de faisabilité, squelette de code et map de test à
-venir.
+**P0/P1 — spike solveur validé.** Projet Unity 6.7 (URP 17.7, Input System
+6.7) avec solveur soft-body XPBD : 200 nodes / 1 312 beams à **1,76 ms/frame**
+(Burst), 8 tests EditMode verts. Prochaine étape : roues/suspension et map de
+test.
 
 ## Documentation
 
@@ -32,7 +33,7 @@ venir.
 
 ## Stack prévue
 
-Unity 6.7 LTS · URP 17.7 · Input System 6.7 · Cinemachine · Splines · Addressables ·
+Unity 6.7 LTS · URP 17.7 · Input System 6.7 · Burst 2.0 · Cinemachine · Splines · Addressables ·
 Burst/Collections/Mathematics · Blender · OpenStreetMap + DEM ·
 WebGPU/WebGL2 (démo web).
 

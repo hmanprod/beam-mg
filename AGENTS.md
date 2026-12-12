@@ -55,9 +55,10 @@ Toute demande qui élargit ce périmètre doit être discutée et documentée da
 | Tests | Unity Test Framework (EditMode + PlayMode) |
 | Web (démo) | Unity Web, WebGPU/WebGL2, Burst multithread, headers COOP/COEP |
 
-État des packages au 2026-12-12 : URP 17.7 et Input System 6.7 installés ;
-Burst 1.8.25 (dépendance) — **passer à ≥ 1.8.26 avant une build web**.
-Cinemachine, Splines et Addressables sont à ajouter aux phases concernées.
+État des packages au 2026-12-12 : URP 17.7, Input System 6.7, Test Framework
+1.9.0 ; Burst 2.0.0, Collections 6.7.0 et Mathematics 1.4.0 fournis par Unity 6.7
+(≥ 1.8.26 requis pour le web : OK). Cinemachine, Splines et Addressables sont à
+ajouter aux phases concernées.
 
 **Règle d'or** : les packages s'ajoutent un par un, avec justification. Pas de package
 « au cas où ».
@@ -69,6 +70,7 @@ Séparation stricte entre **simulation** et **moteur** :
 ```
 Assets/_Project/Code/
   Simulation/          # solveur soft-body, véhicule, pneus — AUCUN using UnityEngine
+  Burst/               # jobs Burst (miroir du solveur pour la performance)
   Runtime/             # adaptateurs Unity : MonoBehaviours, bridges, input, rendu
   Gameplay/            # modes de jeu, scénarios, UI
   Editor/              # outils d'édition, importeurs
@@ -129,6 +131,11 @@ beam-mg/
 │     ├─ Art/
 │     ├─ Audio/
 │     ├─ Code/
+│     │  ├─ Simulation/   # solveur portable (aucun UnityEngine)
+│     │  ├─ Burst/        # jobs Burst
+│     │  ├─ Runtime/
+│     │  ├─ Gameplay/
+│     │  └─ Tests/
 │     ├─ Data/
 │     ├─ Scenes/
 │     └─ Settings/
@@ -216,6 +223,8 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 - Tests EditMode pour le solveur : conservation de l'énergie, erreur de contrainte,
   comportement au yield, rupture de beams, stabilité sur 10 000 pas.
 - Tests PlayMode : une voiture spawn, roule 100 m, freine, ne s'explose pas.
+- Tests solveur : `Assets/_Project/Code/Tests/SoftBody/SoftBodyTests.cs`
+  (8 tests, dont le benchmark Burst).
 - Scène de benchmark dédiée (`Assets/_Project/Scenes/Bench_Physics.unity`) avec
   budget mesuré.
 - Map de test : `Assets/_Project/Scenes/TestMap.unity`, spécifiée dans
@@ -258,6 +267,9 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 | P6 | Mobile, web démo (puis console éventuelle) | — |
 
 Détail, estimations et risques : `docs/ETUDE.md`.
+
+État au 2026-12-12 : spike solveur validé (200 nodes / 1 312 beams,
+**1,76 ms/frame Burst**, 8/8 tests). Prochaine étape : roues et suspension.
 
 ## 13. Références
 

@@ -3,10 +3,13 @@
     "rootNamespace": "BeamMG.Tests",
     "references": [
         "BeamMG.Simulation",
+        "BeamMG.Simulation.Burst",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
-    "includePlatforms": [],
+    "includePlatforms": [
+        "Editor"
+    ],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": true,
