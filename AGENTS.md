@@ -122,6 +122,7 @@ beam-mg/
 ├─ README.md
 ├─ docs/
 │  ├─ ETUDE.md          # étude concept / faisabilité / maps
+│  ├─ BEAMNG-RESOURCES.md  # outils BeamNG réutilisables
 │  ├─ CREDITS.md        # attributions et licences (à tenir à jour)
 │  ├─ adr/              # décisions d'architecture (NNNN-titre.md)
 │  ├─ legal/            # accords écrits avec les auteurs de mods
@@ -196,6 +197,9 @@ Règles :
 - Toute référence utilisée est consignée dans `docs/CREDITS.md`.
 
 En cas de doute : **demander avant d'intégrer**. Un asset douteux bloque la sortie.
+
+Outils et formats réutilisables (MapNG, JBeam Studio, parseurs JBeam) :
+voir `docs/BEAMNG-RESOURCES.md`.
 
 ## 9. Budgets de performance
 
@@ -283,4 +287,5 @@ réglage du ressenti et rendu.
 - Unity Web : WebGPU <https://docs.unity.com/en-us/engine/6000.6/manual/platform-specific/webgl/develop/graphics>
 - Dépôt : <https://github.com/hmanprod/beam-mg>
 - Map de test : `docs/maps/test-map.md`
+- Ressources BeamNG réutilisables : `docs/BEAMNG-RESOURCES.md`
 - Maps Madagascar communautaires : voir `docs/ETUDE.md` §3.4–3.5

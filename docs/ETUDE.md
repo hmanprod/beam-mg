@@ -562,6 +562,10 @@ Analakely/Anosy.
 
 Spécification complète : [`docs/maps/test-map.md`](maps/test-map.md).
 
+Pour la map réelle, **MapNG** (MIT) implémente déjà OSM + DEM → terrain, routes,
+bâtiments, trottoirs, ponts et exporte heightmap/GeoJSON. Voir
+[`docs/BEAMNG-RESOURCES.md`](BEAMNG-RESOURCES.md) §2.1 et §4.
+
 **Implémentation** : le greybox est généré par `TestMapBootstrap` dans la scène
 `Assets/_Project/Scenes/TestMap.unity` (menu `beam-mg/Build Test Map Scene`).
 Le véhicule se conduit à la manette ou au clavier (WASD, R = reset), avec caméra

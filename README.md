@@ -18,6 +18,8 @@ avec les props, ressenti et rendu.
 - [`AGENTS.md`](AGENTS.md) — mémoire projet, conventions et règles pour les agents.
 - [`docs/ETUDE.md`](docs/ETUDE.md) — concept BeamNG, faisabilité technique,
   stratégie d'import des maps.
+- [`docs/BEAMNG-RESOURCES.md`](docs/BEAMNG-RESOURCES.md) — outils et ressources
+  BeamNG réutilisables (MapNG, JBeam Studio, etc.).
 - [`docs/CREDITS.md`](docs/CREDITS.md) — attributions et licences.
 - [`docs/maps/test-map.md`](docs/maps/test-map.md) — spécification de la map de test.
 - [`docs/adr/`](docs/adr/) — décisions d'architecture.
