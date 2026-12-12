@@ -237,6 +237,10 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   (19 tests EditMode + 2 tests PlayMode, dont le benchmark Burst).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
+- Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
+  standard.
+- MCP officiel : `unity mcp` (stdio) connecté à OpenCode, 222 outils ;
+  `capture_game_view`, `runtime_simulate_key`, `test_run`.
 - Scène de benchmark dédiée (`Assets/_Project/Scenes/Bench_Physics.unity`) avec
   budget mesuré.
 - Map de test : `Assets/_Project/Scenes/TestMap.unity`, greybox généré par
@@ -286,11 +290,12 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 
 Détail, estimations et risques : `docs/ETUDE.md`.
 
-État au 2026-12-12 : spike solveur, véhicule prototype, scène de test et
-**Mistral local** validés (19 tests EditMode + 2 PlayMode ; châssis 200 nodes à
-**1,76 ms Burst**, véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes /
-783 beams à ~12,9 m/s après 2 s). Aucun asset BeamNG n'est commité. Prochaine
-étape : collisions avec les props, réglage du ressenti et rendu.
+État au 2026-12-12 : spike solveur, véhicule prototype, scène de test,
+**Mistral local** et **MCP Unity CLI** validés (19 tests EditMode + 2 PlayMode ;
+châssis 200 nodes à **1,76 ms Burst**, véhicule 75 nodes à 3,25 ms managé,
+Mistral 148 nodes / 783 beams à ~11 m/s après 2 s, capture MCP 67 km/h 4/4).
+Aucun asset BeamNG n'est commité. Prochaine étape : skinning mesh, pneus,
+collisions cylindriques.
 
 ## 13. Références
 

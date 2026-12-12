@@ -18,6 +18,51 @@ Modèle multimodal           # inspection des captures
 MCP n'est **pas** la base : c'est une couche optionnelle de pilotage de
 l'éditeur. Le harness fonctionne avec ou sans MCP.
 
+## 1.1 État actuel (2026-12-12)
+
+- Unity CLI **1.3.0**, éditeur **6000.7.0f1**, Pipeline **1.1.0**.
+- Serveur Pipeline actif sur le port **7800**.
+- MCP officiel `unity mcp` connecté à OpenCode (stdio), **222 outils**.
+- Skills Unity installés pour OpenCode via `unity skill install opencode`.
+- Smoke test réel : Play Mode → `runtime_simulate_key W` → capture Game view
+  **1280×720** à **67 km/h**, **4/4 roues au sol**, 0 erreur console.
+
+Outils MCP utiles :
+
+| Outil | Usage |
+|---|---|
+| `capture_game_view` | PNG de la Game view (screen ou camera) |
+| `capture_scene_view` | PNG de la Scene view |
+| `runtime_simulate_key` | clavier Input System dans le jeu |
+| `runtime_simulate_pointer` | souris Input System |
+| `console_get` | logs/erreurs |
+| `test_run` / `test_status` | tests EditMode/PlayMode |
+| `scene_get_hierarchy` | arbre de scène |
+
+### Configuration OpenCode
+
+Le MCP officiel est un serveur **local stdio** :
+
+```jsonc
+"mcp": {
+  "servers": {
+    "unity": {
+      "type": "local",
+      "command": [
+        "/Users/heryr/.unity/bin/unity",
+        "mcp",
+        "--project-path",
+        "/chemin/vers/unity/Beam-MG"
+      ],
+      "cwd": "/chemin/vers/unity/Beam-MG"
+    }
+  }
+}
+```
+
+`unity mcp configure --list` ne liste pas OpenCode ; l'entrée ci-dessus est
+ajoutée manuellement. Le serveur Unity CLI écoute en local uniquement.
+
 ## 2. Harness C#
 
 | Fichier | Rôle |
@@ -98,7 +143,9 @@ OpenCode n'est pas dans la liste des clients configurés automatiquement par
 
 ## 5. MCP for Unity (CoplayDev)
 
-Optionnel. MIT, installable via :
+Optionnel. Le MCP officiel Unity CLI couvre déjà la capture Game view, la
+simulation clavier/souris, les tests et l'édition de scène. CoplayDev n'apporte
+un plus que pour des outils d'édition spécifiques. MIT, installable via :
 
 ```text
 https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#v10.0.0

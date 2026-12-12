@@ -18,7 +18,7 @@ namespace BeamMG.Tests.PlayMode
             yield return null;
             yield return null;
 
-            VehicleController controller = Object.FindFirstObjectByType<VehicleController>();
+            VehicleController controller = Object.FindAnyObjectByType<VehicleController>();
             Assert.That(controller, Is.Not.Null, "VehicleController absent de la scène");
             Assert.That(controller.Vehicle, Is.Not.Null, "véhicule non initialisé");
             Assert.That(controller.ChassisVisual, Is.Not.Null, "visuel du châssis absent");
@@ -56,7 +56,7 @@ namespace BeamMG.Tests.PlayMode
             yield return null;
             yield return null;
 
-            VehicleController controller = Object.FindFirstObjectByType<VehicleController>();
+            VehicleController controller = Object.FindAnyObjectByType<VehicleController>();
             Assert.That(controller, Is.Not.Null);
 
             var runner = controller.gameObject.AddComponent<VehicleScenarioRunner>();

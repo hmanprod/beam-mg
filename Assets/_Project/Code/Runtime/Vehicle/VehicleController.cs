@@ -200,7 +200,7 @@ namespace BeamMG.Runtime.Vehicle
 
         private void RegisterStaticBoxes()
         {
-            SoftBodyBox[] boxes = Object.FindObjectsByType<SoftBodyBox>(FindObjectsSortMode.None);
+            SoftBodyBox[] boxes = Object.FindObjectsByType<SoftBodyBox>();
             for (int i = 0; i < boxes.Length; i++)
                 boxes[i].Register(Vehicle.World);
         }
