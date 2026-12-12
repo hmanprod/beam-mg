@@ -24,6 +24,7 @@ namespace BeamMG.Runtime.Vehicle
         [Header("Réglage visuel local")]
         public Vector3 ModelOffset = new Vector3(0f, 0.14f, 0f);
         public Vector3 WheelVisualOffset = Vector3.zero;
+        public float WheelTrackOffset = 0f;
 
         private Material _chassisMaterial;
         private Material _wheelMaterial;
@@ -152,8 +153,11 @@ namespace BeamMG.Runtime.Vehicle
                 Vector3 axle = Vector3.Cross(contactNormal, wheelForward).normalized;
                 Quaternion wheelRotation = Quaternion.LookRotation(wheelForward, axle);
 
+                Vector3 trackOffset = ToVector3(Vehicle.Right)
+                                       * (wheel.IsLeft ? -WheelTrackOffset : WheelTrackOffset);
+
                 WheelVisuals[i].SetPositionAndRotation(
-                    wheelPosition + WheelVisualOffset,
+                    wheelPosition + trackOffset + WheelVisualOffset,
                     wheelRotation * Quaternion.Euler(0f, wheel.SpinAngle * Mathf.Rad2Deg, 0f));
             }
         }
