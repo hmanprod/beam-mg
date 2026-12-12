@@ -28,11 +28,13 @@ namespace BeamMG.Runtime.Vehicle
         public Vector3 ModelOffset = new Vector3(0f, 0.14f, 0f);
         public Vector3 WheelVisualOffset = Vector3.zero;
         public float WheelTrackOffset = 0f;
+        public bool UseMeshSkinning = true;
 
         private Material _chassisMaterial;
         private Material _wheelMaterial;
         private GameObject _modelInstance;
         private Transform _modelRoot;
+        private VehicleMeshSkinner _meshSkinner;
         private Vector3 _modelLocalPosition;
         private Vector3 _initialCenter;
         private Vector3 _spawnCenter;
@@ -166,8 +168,15 @@ namespace BeamMG.Runtime.Vehicle
 
             if (_modelInstance != null)
             {
-                _modelRoot.SetPositionAndRotation(position, rotation);
-                _modelInstance.transform.localPosition = _modelLocalPosition + ModelOffset;
+                if (_meshSkinner != null && _meshSkinner.IsInitialized)
+                {
+                    _modelRoot.SetPositionAndRotation(_spawnCenter, Quaternion.identity);
+                }
+                else
+                {
+                    _modelRoot.SetPositionAndRotation(position, rotation);
+                    _modelInstance.transform.localPosition = _modelLocalPosition + ModelOffset;
+                }
             }
 
             for (int i = 0; i < Vehicle.Wheels.Length; i++)
@@ -196,6 +205,9 @@ namespace BeamMG.Runtime.Vehicle
                     wheelPosition + trackOffset + WheelVisualOffset,
                     wheelRotation * Quaternion.Euler(0f, wheel.SpinAngle * Mathf.Rad2Deg, 0f));
             }
+
+            if (_meshSkinner != null && _meshSkinner.IsInitialized)
+                _meshSkinner.Apply();
         }
 
         private void RegisterStaticBoxes()
@@ -205,7 +217,8 @@ namespace BeamMG.Runtime.Vehicle
                 boxes[i].Register(Vehicle.World);
         }
 
-        private void TryLoadMistralModel()        {
+        private void TryLoadMistralModel()
+        {
             GameObject prefab = Resources.Load<GameObject>("BeamNG/Mistral/kajzercolt_base");
             if (prefab == null)
                 prefab = Resources.Load<GameObject>("BeamNG/Mistral/kajzercolt");
@@ -218,7 +231,17 @@ namespace BeamMG.Runtime.Vehicle
             _modelInstance = Instantiate(prefab, _modelRoot);
             _modelInstance.name = "MistralModel";
             _modelLocalPosition = -(_initialCenter - _spawnCenter);
-            _modelInstance.transform.localPosition = _modelLocalPosition + ModelOffset;
+
+            if (UseMeshSkinning)
+            {
+                _modelRoot.SetPositionAndRotation(_spawnCenter, Quaternion.identity);
+                _modelInstance.transform.localPosition = Vector3.zero;
+            }
+            else
+            {
+                _modelInstance.transform.localPosition = _modelLocalPosition + ModelOffset;
+            }
+
             _modelInstance.transform.localRotation = Quaternion.identity;
             _modelInstance.transform.localScale = Vector3.one;
 
@@ -241,6 +264,12 @@ namespace BeamMG.Runtime.Vehicle
                 MeshRenderer cabinRenderer = cabin.GetComponent<MeshRenderer>();
                 if (cabinRenderer != null)
                     cabinRenderer.enabled = false;
+            }
+
+            if (UseMeshSkinning)
+            {
+                _meshSkinner = _modelRoot.gameObject.AddComponent<VehicleMeshSkinner>();
+                _meshSkinner.Initialize(Vehicle.World);
             }
         }
 

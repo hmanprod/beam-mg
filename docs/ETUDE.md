@@ -719,7 +719,9 @@ Une Mistral (auteur kajzer) a été extraite localement pour apprendre :
 - 148 nodes, 783 beams, 980 kg, traction avant ;
 - suspension avant 27 000 N/m / 3 800 Ns/m, arrière 21 000 / 3 000 ;
 - moteur 1.3 SOHC, couple max ~139 Nm ;
-- modèle OBJ converti depuis le DAE pour la visualisation.
+- modèle OBJ converti depuis le DAE, filtré `base_gx`, **skinné sur les 4
+  nodes les plus proches** (Read/Write activé localement) ;
+- le mesh suit donc la déformation du châssis.
 
 Cette intégration est **locale et non versionnée** : voir
 `docs/adr/0005-reference-lab.md`. Le mesh est filtré sur la config `base_gx`

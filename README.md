@@ -15,6 +15,7 @@ Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, R = reset.
 Murs, rampes et barrières sont collisionnables via `SoftBodyBox`.
 19 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
+Le mesh Mistral est skinné sur les nodes (déformation de caisse).
 MCP officiel Unity CLI connecté à OpenCode (`capture_game_view`,
 `runtime_simulate_key`, `test_run`).
 
