@@ -213,9 +213,14 @@ inverses.
 
 ### 2.2.4 Suspension et roues
 
-- Chaque roue est reliée au châssis par 2–4 beams (bras + ressort/amortisseur).
-- La compression de suspension donne la charge verticale `Fz`.
-- Le pneu applique une force longitudinale et latérale au node de roue.
+- **v1 (prototype)** : suspension **raycast** depuis 4 nodes d'ancrage du châssis ;
+  la roue n'est pas encore un node soft-body.
+- La compression de suspension donne la charge verticale `Fz`, appliquée au node
+  d'ancrage.
+- Les forces de pneu (longitudinales et latérales) sont appliquées au même node,
+  puis propagées au châssis par le solveur.
+- **Évolution** : roue soft-body reliée par beams, pour simuler les dégâts de
+  suspension et la perte de roue.
 - Modèle pneu v1 : **Pacejka simplifiée** (magic formula à 3 coefficients) ou
   modèle brush simplifié. Suffisant pour le ressenti, extensible ensuite.
 - Le volant agit sur l'angle de roue ; l'anti-roulis est optionnel.
@@ -270,17 +275,19 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | Cube de test | 200 nodes, 1 312 beams |
 | C# managé, 12 sous-pas / 8 itérations | 23,5 ms/frame |
 | **Burst, 8 sous-pas / 6 itérations** | **1,76 ms/frame** |
+| Véhicule prototype | 75 nodes, 340 beams, 3,25 ms/frame (managé) |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 8/8 verts |
+| Tests EditMode | 14/14 verts |
 
 Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),
 `Assets/_Project/Code/Burst/SoftBody/` (job Burst), tests dans
 `Assets/_Project/Code/Tests/SoftBody/`.
 
-Conclusion : le cœur soft-body est faisable et tient le budget. Reste à intégrer
-roues/suspension et à régler le ressenti. Pour 400 nodes / 4 000 beams, prévoir
-un job parallèle ou 6–8 sous-pas pour rester sous 4 ms.
+Conclusion : le cœur soft-body est faisable et tient le budget. Un premier
+véhicule (châssis soft-body + 4 suspensions raycast) roule, accélère, freine et
+tourne. Reste la map de test, le rendu et le réglage du ressenti. Pour 400 nodes /
+4 000 beams, prévoir un job parallèle ou 6–8 sous-pas pour rester sous 4 ms.
 
 ## 2.3 Rendu et monde
 

@@ -1,6 +1,6 @@
 # ADR 0004 — Solveur soft-body XPBD
 
-- **Statut** : accepté — cœur validé par le spike, roues/suspension à valider
+- **Statut** : accepté — cœur et prototype véhicule validés
 - **Date** : 2026-12-12
 - **Décideurs** : équipe projet
 - **Lié** : `docs/ETUDE.md` §2.2, `AGENTS.md` §5
@@ -67,7 +67,8 @@ simples ou `Unity.Mathematics` isolé derrière une interface.
 3. Coût **< 2 ms/frame** pour ce cube sur la machine de dev (Burst activé). — **OK (1,76 ms)**
 4. Un crash à 50 km/h produit une déformation visible et plausible. — **OK partiel**
    (~45 km/h, déformation et rupture observées)
-5. Le solveur reste stable avec 4 roues et une suspension simple. — **à faire**
+5. Le solveur reste stable avec 4 roues et une suspension simple. — **OK**
+   (suspension raycast, tests véhicule)
 6. Tests EditMode verts (distance, yield, break, stabilité). — **OK (8/8)**
 
 ## Résultats du spike (2026-12-12)
@@ -79,12 +80,14 @@ Machine de dev, Unity 6.7.0f1, Burst 2.0.0, job mono-thread.
 | Cube de test | 200 nodes, 1 312 beams |
 | C# managé, 12 sous-pas / 8 itérations | 23,5 ms/frame |
 | **Burst, 8 sous-pas / 6 itérations** | **1,76 ms/frame** |
+| Véhicule prototype | 75 nodes, 340 beams, 3,25 ms/frame (managé) |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 8/8 verts |
+| Tests EditMode | 14/14 verts |
 
-Conclusion : le solveur est **faisable** et tient le budget avec Burst. Le point
-restant est l'intégration roues/suspension et le réglage du ressenti.
+Conclusion : le solveur est **faisable**, tient le budget avec Burst, et un
+premier véhicule (châssis soft-body + 4 suspensions raycast) roule, accélère,
+freine et tourne. Reste la map de test, le rendu et le réglage du ressenti.
 
 Si un critère échoue :
 

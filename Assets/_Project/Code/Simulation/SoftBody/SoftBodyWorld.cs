@@ -13,6 +13,7 @@ namespace BeamMG.Simulation.SoftBody
         private SoftBodyBeam[] _beams = new SoftBodyBeam[128];
         private bool[] _grounded = new bool[64];
         private float[] _maxStrain = new float[128];
+        private Float3[] _forces = new Float3[64];
         private int _nodeCount;
         private int _beamCount;
 
@@ -31,9 +32,20 @@ namespace BeamMG.Simulation.SoftBody
         public int BeamCount => _beamCount;
         public SoftBodyNode[] Nodes => _nodes;
         public SoftBodyBeam[] Beams => _beams;
+        public Float3[] Forces => _forces;
 
         public ref SoftBodyNode NodeAt(int index) => ref _nodes[index];
         public ref SoftBodyBeam BeamAt(int index) => ref _beams[index];
+
+        public void AddForce(int nodeIndex, Float3 force)
+        {
+            if (nodeIndex < 0 || nodeIndex >= _nodeCount)
+                throw new ArgumentOutOfRangeException(nameof(nodeIndex));
+
+            _forces[nodeIndex] += force;
+        }
+
+        public void ClearForces() => Array.Clear(_forces, 0, _nodeCount);
 
         public int AddNode(Float3 position, float mass, float radius = 0.05f, float friction = 1f)
         {
@@ -130,6 +142,7 @@ namespace BeamMG.Simulation.SoftBody
             }
 
             ApplyGroundFriction(deltaTime);
+            ClearForces();
         }
 
         private void Integrate(float dt)
@@ -142,7 +155,7 @@ namespace BeamMG.Simulation.SoftBody
                 if (node.IsStatic)
                     continue;
 
-                node.Velocity += Gravity * dt;
+                node.Velocity += (Gravity + _forces[i] * node.InverseMass) * dt;
                 node.Velocity *= damping;
                 node.PreviousPosition = node.Position;
                 node.Position += node.Velocity * dt;
@@ -352,6 +365,7 @@ namespace BeamMG.Simulation.SoftBody
             int size = Math.Max(required, _nodes.Length * 2);
             Array.Resize(ref _nodes, size);
             Array.Resize(ref _grounded, size);
+            Array.Resize(ref _forces, size);
         }
 
         private void EnsureBeamCapacity(int required)

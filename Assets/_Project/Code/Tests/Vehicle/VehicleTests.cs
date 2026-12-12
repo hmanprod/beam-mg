@@ -1,0 +1,142 @@
+using System;
+using System.Diagnostics;
+using BeamMG.Simulation;
+using BeamMG.Simulation.SoftBody;
+using BeamMG.Simulation.Vehicle;
+using NUnit.Framework;
+
+namespace BeamMG.Tests.Vehicle
+{
+    public sealed class VehicleTests
+    {
+        private static SoftBodyVehicle CreateVehicle() =>
+            SoftBodyVehicle.CreatePrototype(new Float3(0f, 2f, 0f));
+
+        private static bool AllFinite(SoftBodyVehicle vehicle)
+        {
+            for (int i = 0; i < vehicle.World.NodeCount; i++)
+            {
+                SoftBodyNode node = vehicle.World.Nodes[i];
+                if (!node.Position.IsFinite || !node.Velocity.IsFinite)
+                    return false;
+            }
+
+            return true;
+        }
+
+        [Test]
+        public void Vehicle_SettlesOnSuspension()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 180; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(AllFinite(vehicle), Is.True);
+            Assert.That(vehicle.Center.Y, Is.InRange(0.8f, 2.2f), "hauteur de caisse incorrecte");
+
+            for (int i = 0; i < vehicle.Wheels.Length; i++)
+                Assert.That(vehicle.Wheels[i].IsGrounded, Is.True, $"roue {i} non posée");
+        }
+
+        [Test]
+        public void Vehicle_Accelerates()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Throttle = 1f;
+            for (int i = 0; i < 180; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(AllFinite(vehicle), Is.True);
+            Assert.That(vehicle.Speed, Is.GreaterThan(5f), "le véhicule n'accélère pas");
+        }
+
+        [Test]
+        public void Vehicle_Brakes()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Throttle = 1f;
+            for (int i = 0; i < 120; i++)
+                vehicle.Step(1f / 60f);
+
+            float speedBefore = vehicle.Speed;
+            Assert.That(speedBefore, Is.GreaterThan(3f));
+
+            vehicle.Throttle = 0f;
+            vehicle.Brake = 1f;
+            for (int i = 0; i < 120; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(AllFinite(vehicle), Is.True);
+            Assert.That(vehicle.Speed, Is.LessThan(speedBefore * 0.6f), "le freinage est insuffisant");
+        }
+
+        [Test]
+        public void Vehicle_Steers()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Throttle = 0.4f;
+            vehicle.Steering = 1f;
+            for (int i = 0; i < 120; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(AllFinite(vehicle), Is.True);
+            Assert.That(MathF.Abs(vehicle.Forward.X), Is.GreaterThan(0.05f),
+                "le véhicule ne tourne pas");
+        }
+
+        [Test]
+        public void Vehicle_IsStableWhileDriving()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 600; i++)
+            {
+                vehicle.Throttle = 0.5f;
+                vehicle.Steering = MathF.Sin(i * 0.02f);
+                vehicle.Step(1f / 60f);
+            }
+
+            Assert.That(AllFinite(vehicle), Is.True);
+            Assert.That(vehicle.Center.Magnitude, Is.LessThan(1000f));
+        }
+
+        [Test]
+        public void Benchmark_Vehicle_Managed()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 30; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Throttle = 0.5f;
+
+            const int frames = 120;
+            var stopwatch = Stopwatch.StartNew();
+            for (int i = 0; i < frames; i++)
+                vehicle.Step(1f / 60f);
+            stopwatch.Stop();
+
+            double msPerFrame = stopwatch.Elapsed.TotalMilliseconds / frames;
+
+            TestContext.WriteLine(
+                $"Vehicle benchmark: nodes={vehicle.World.NodeCount}, beams={vehicle.World.BeamCount}, " +
+                $"{msPerFrame:0.00} ms/frame (managed)");
+
+            Assert.That(AllFinite(vehicle), Is.True);
+            Assert.That(msPerFrame, Is.LessThan(30.0));
+        }
+    }
+}
