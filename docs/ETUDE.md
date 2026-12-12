@@ -219,6 +219,11 @@ inverses.
   pas directement sous l'ancrage.
 - Le raycast échantillonne le **sol + les boîtes statiques** (rampes, plateformes),
   pas seulement le plan `y = 0`.
+- Le **visuel des roues** est ancré au repère rigide de la caisse (centre +
+  orientation) tant que le mesh n'est pas skiné sur les nodes.
+- **Modèle pneu actuel** : simplifié (angle de glisse, friction constante,
+  résistance au roulement). Le modèle BeamNG (`pressureWheels`, Lua ABS/TC/ESC,
+  sensibilité à la charge) n'est pas porté.
 - Conversion BeamNG → Unity : `(x, y, z) → (−x, z, −y)` (BeamNG a +X à gauche,
   Unity +X à droite).
 - La compression de suspension donne la charge verticale `Fz`, appliquée au node

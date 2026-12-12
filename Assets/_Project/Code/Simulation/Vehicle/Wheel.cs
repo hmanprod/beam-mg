@@ -26,6 +26,7 @@ namespace BeamMG.Simulation.Vehicle
 
         // Géométrie et état visuel.
         public Float3 Offset;
+        public Float3 LocalRestPosition;
         public Float3 WorldPosition;
         public Float3 ContactNormal;
         public Float3 WorldForward;

@@ -24,6 +24,7 @@ namespace BeamMG.Runtime.Vehicle
         private Material _chassisMaterial;
         private Material _wheelMaterial;
         private GameObject _modelInstance;
+        private Transform _modelRoot;
         private Vector3 _initialCenter;
         private Vector3 _spawnCenter;
 
@@ -123,10 +124,7 @@ namespace BeamMG.Runtime.Vehicle
 
             if (_modelInstance != null)
             {
-                Vector3 delta = position - _initialCenter;
-                _modelInstance.transform.SetPositionAndRotation(
-                    _spawnCenter + delta,
-                    rotation);
+                _modelRoot.SetPositionAndRotation(position, rotation);
             }
 
             for (int i = 0; i < Vehicle.Wheels.Length; i++)
@@ -166,9 +164,14 @@ namespace BeamMG.Runtime.Vehicle
             if (prefab == null)
                 return;
 
-            _modelInstance = Instantiate(prefab, transform);
+            _modelRoot = new GameObject("MistralModelRoot").transform;
+            _modelRoot.SetParent(transform, false);
+
+            _modelInstance = Instantiate(prefab, _modelRoot);
             _modelInstance.name = "MistralModel";
-            _modelInstance.transform.SetPositionAndRotation(_spawnCenter, Quaternion.identity);
+            _modelInstance.transform.localPosition = -(_initialCenter - _spawnCenter);
+            _modelInstance.transform.localRotation = Quaternion.identity;
+            _modelInstance.transform.localScale = Vector3.one;
 
             MeshRenderer[] renderers = _modelInstance.GetComponentsInChildren<MeshRenderer>();
             for (int i = 0; i < renderers.Length; i++)

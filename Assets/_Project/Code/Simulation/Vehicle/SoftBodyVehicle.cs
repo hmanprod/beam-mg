@@ -51,11 +51,24 @@ namespace BeamMG.Simulation.Vehicle
         public void RefreshWheelGeometry()
         {
             UpdateAxes();
+
+            Float3 center = Center;
             for (int i = 0; i < Wheels.Length; i++)
             {
-                Wheels[i].WorldPosition = ComputeWheelCenter(Wheels[i], 0f);
-                Wheels[i].ContactNormal = Up;
-                Wheels[i].WorldForward = Forward;
+                Wheel wheel = Wheels[i];
+                Float3 offset = Right * wheel.Offset.X
+                                + Up * wheel.Offset.Y
+                                + Forward * wheel.Offset.Z;
+                Float3 world = World.Nodes[wheel.Anchor].Position + offset;
+                Float3 local = world - center;
+
+                wheel.LocalRestPosition = new Float3(
+                    Float3.Dot(local, Right),
+                    Float3.Dot(local, Up),
+                    Float3.Dot(local, Forward));
+                wheel.WorldPosition = world;
+                wheel.ContactNormal = Up;
+                wheel.WorldForward = Forward;
             }
         }
 
@@ -189,10 +202,11 @@ namespace BeamMG.Simulation.Vehicle
 
         private Float3 ComputeWheelCenter(Wheel wheel, float compression)
         {
-            Float3 offset = Right * wheel.Offset.X
-                            + Up * wheel.Offset.Y
-                            + Forward * wheel.Offset.Z;
-            return World.Nodes[wheel.Anchor].Position + offset + Up * compression;
+            Float3 local = wheel.LocalRestPosition;
+            return Center
+                   + Right * local.X
+                   + Up * (local.Y + compression)
+                   + Forward * local.Z;
         }
 
         private void ApplyWheel(Wheel wheel)
@@ -217,13 +231,15 @@ namespace BeamMG.Simulation.Vehicle
                 wheel.SlipRatio = 0f;
                 wheel.AngularVelocity *= 0.99f;
                 wheel.WorldPosition = wheelCenter;
-                wheel.ContactNormal = normal;
-                wheel.WorldForward = Forward;
+                wheel.ContactNormal = Up;
+                wheel.WorldForward = wheel.IsFront
+                    ? RotateAroundAxis(Forward, Up, Steering * MaxSteerAngle)
+                    : Forward;
                 return;
             }
 
             float compression = Math.Min(penetration, Travel);
-            wheelCenter += Up * compression;
+            wheelCenter = ComputeWheelCenter(wheel, compression);
             wheel.WorldPosition = wheelCenter;
             wheel.ContactNormal = normal;
 
