@@ -671,7 +671,7 @@ n'est pas repris.
 1. `0001-moteur-unity-6.md` — acté.
 2. `0002-web-cible-tertiaire.md` — acté.
 3. `0003-vehicules-sourcing.md` — acté.
-4. `0004-solveur-xpbd.md` — paramètres, fallback, critères go/no-go.
+4. `0004-solveur-xpbd.md` — acté, à valider par le spike.
 5. `0005-format-vehicule.md` — schéma JSON, unités, versionnage.
 6. `0006-pipeline-map-osm.md` — outils, tuiles, licences.
 7. `0007-modding.md` — packs, validation, distribution.
