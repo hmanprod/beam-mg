@@ -21,10 +21,15 @@ namespace BeamMG.Runtime.Vehicle
         public float MaxDeltaTime = 1f / 30f;
         public bool InputEnabled = true;
 
+        [Header("Réglage visuel local")]
+        public Vector3 ModelOffset = new Vector3(0f, 0.14f, 0f);
+        public Vector3 WheelVisualOffset = Vector3.zero;
+
         private Material _chassisMaterial;
         private Material _wheelMaterial;
         private GameObject _modelInstance;
         private Transform _modelRoot;
+        private Vector3 _modelLocalPosition;
         private Vector3 _initialCenter;
         private Vector3 _spawnCenter;
 
@@ -125,6 +130,7 @@ namespace BeamMG.Runtime.Vehicle
             if (_modelInstance != null)
             {
                 _modelRoot.SetPositionAndRotation(position, rotation);
+                _modelInstance.transform.localPosition = _modelLocalPosition + ModelOffset;
             }
 
             for (int i = 0; i < Vehicle.Wheels.Length; i++)
@@ -147,7 +153,7 @@ namespace BeamMG.Runtime.Vehicle
                 Quaternion wheelRotation = Quaternion.LookRotation(wheelForward, axle);
 
                 WheelVisuals[i].SetPositionAndRotation(
-                    wheelPosition,
+                    wheelPosition + WheelVisualOffset,
                     wheelRotation * Quaternion.Euler(0f, wheel.SpinAngle * Mathf.Rad2Deg, 0f));
             }
         }
@@ -169,7 +175,8 @@ namespace BeamMG.Runtime.Vehicle
 
             _modelInstance = Instantiate(prefab, _modelRoot);
             _modelInstance.name = "MistralModel";
-            _modelInstance.transform.localPosition = -(_initialCenter - _spawnCenter);
+            _modelLocalPosition = -(_initialCenter - _spawnCenter);
+            _modelInstance.transform.localPosition = _modelLocalPosition + ModelOffset;
             _modelInstance.transform.localRotation = Quaternion.identity;
             _modelInstance.transform.localScale = Vector3.one;
 
