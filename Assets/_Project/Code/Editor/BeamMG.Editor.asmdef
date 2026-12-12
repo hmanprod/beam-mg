@@ -1,0 +1,20 @@
+{
+    "name": "BeamMG.Editor",
+    "rootNamespace": "BeamMG.Editor",
+    "references": [
+        "BeamMG.Simulation",
+        "BeamMG.Runtime",
+        "BeamMG.Gameplay"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

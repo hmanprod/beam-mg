@@ -1,0 +1,16 @@
+{
+    "name": "BeamMG.Runtime",
+    "rootNamespace": "BeamMG.Runtime",
+    "references": [
+        "BeamMG.Simulation"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

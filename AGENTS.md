@@ -1,0 +1,255 @@
+# AGENTS.md — beam-mg
+
+> Mémoire projet pour les agents IA. **À lire avant toute modification.**
+> Dernière mise à jour : 2026-12-11
+
+---
+
+## 1. Le projet
+
+**beam-mg** est un sandbox de conduite et de crash inspiré de BeamNG.drive, ancré à
+Madagascar. Le cœur du jeu est la **physique soft-body** (déformation et rupture
+réelles), pas la course chronométrée.
+
+- Vision retenue : **sandbox crash + freeroam à Madagascar** (voir `docs/ETUDE.md` §1).
+- Cible initiale : **desktop** (Windows x64 en priorité, macOS pour le dev).
+- Cible future : **mobile**, puis **web en démo** (cible tertiaire), console
+  éventuelle. La parité complète web est hors scope
+  (voir `docs/adr/0002-web-cible-tertiaire.md`).
+- Moteur : **Unity 6.7 LTS + URP** (décision verrouillée, voir §4).
+
+## 2. Piliers du jeu
+
+1. **Crash crédible** : un véhicule se déforme, se casse et perd des pièces.
+2. **Freeroam** : rouler librement sur des maps malgaches reconnaissables.
+3. **Scénarios** : missions courtes (livraison, poursuite, cascade, time-trial).
+4. **Modding** : véhicules et maps ajoutables par la communauté.
+5. **Accessibilité** : manette et clavier d'abord, volant ensuite ; mobile à terme.
+
+## 3. Non-objectifs de la v1
+
+- Simulation mécanique complète (moteur pièce par pièce, boîte manuelle détaillée).
+- Multijoueur temps réel.
+- Monde ouvert à l'échelle de tout Madagascar.
+- Export/import Automation, éditeur de véhicules intégral.
+- Rendu photoréaliste AAA.
+
+Toute demande qui élargit ce périmètre doit être discutée et documentée dans un ADR.
+
+## 4. Stack technique
+
+| Brique | Choix |
+|---|---|
+| Moteur | Unity 6.7 LTS (6000.7) |
+| Pipeline de rendu | **URP** (pas HDRP : compatibilité mobile future) |
+| Input | Input System (manette, clavier, volant) |
+| Caméras | Cinemachine |
+| Routes | Package **Splines** |
+| Streaming / assets | Addressables |
+| Calcul physique | **C# + Burst + Collections + Mathematics** (solveur custom) |
+| Modélisation | Blender (export FBX) |
+| Données cartes | OpenStreetMap + DEM (voir `docs/ETUDE.md` §3) |
+| Audio | Unity Audio au départ, FMOD envisagé si besoin |
+| Tests | Unity Test Framework (EditMode + PlayMode) |
+| Web (démo) | Unity Web, WebGPU/WebGL2, Burst multithread, headers COOP/COEP |
+
+**Règle d'or** : les packages s'ajoutent un par un, avec justification. Pas de package
+« au cas où ».
+
+## 5. Architecture
+
+Séparation stricte entre **simulation** et **moteur** :
+
+```
+Assets/_Project/Code/
+  Simulation/          # solveur soft-body, véhicule, pneus — AUCUN using UnityEngine
+  Runtime/             # adaptateurs Unity : MonoBehaviours, bridges, input, rendu
+  Gameplay/            # modes de jeu, scénarios, UI
+  Editor/              # outils d'édition, importeurs
+  Tests/               # EditMode + PlayMode
+```
+
+- `Simulation/` doit rester **portable** (C# pur, déterministe, sans API Unity).
+  Objectif : pouvoir la rebrancher sur un autre moteur si nécessaire.
+- `Runtime/` ne contient **aucune formule physique** : uniquement de la glue.
+- Un assembly definition par dossier (`Simulation.asmdef` sans référence UnityEngine).
+- Pas de `FindObjectOfType`, pas de singletons globaux non documentés.
+- Les données de jeu (voitures, maps, scénarios) sont des **assets ScriptableObject**
+  ou des fichiers JSON versionnés, pas des constantes en dur.
+
+## 6. Conventions
+
+### Unités et repère
+- SI : mètres, kilogrammes, secondes, newtons. **1 unité Unity = 1 mètre.**
+- Unity : Y-up, +Z avant, X droite. Blender : Z-up, −Y avant → appliquer les
+  transformations à l'export FBX (vérifier l'orientation dans Unity).
+- Masses en kg, vitesses en m/s en interne. Les km/h ne servent qu'à l'affichage.
+- Angles en **radians** dans `Simulation/`, degrés uniquement dans l'Inspector/UI.
+
+### Temps
+- **Aucune physique dans `Update()`.** Le rendu est variable, la simulation est fixe.
+- Pas de temps **fixe** pour la simulation : 1–2 kHz en sous-pas (voir `docs/ETUDE.md` §2.2).
+- Le contrôle véhicule (input → couples) tourne à fréquence réduite (100–500 Hz).
+- Toute animation liée à la physique (suspension, déformation) est lissée au rendu.
+
+### Code
+- C# : `PascalCase` (types, méthodes), `camelCase` (champs privés), `_camelCase`
+  (champs sérialisés), constantes en `SCREAMING_SNAKE_CASE`.
+- Un fichier = un type public principal.
+- **Pas de `System.Threading` managé** : le code partagé desktop/mobile/web doit
+  rester compatible Web. Parallélisation uniquement via Burst/Jobs.
+- Commentaires en français, identifiants en anglais.
+- Commits : `feat:`, `fix:`, `perf:`, `docs:`, `test:`, `chore:`.
+
+### Git
+- Git LFS obligatoire pour `*.fbx`, `*.png`, `*.wav`, `*.exr`, `*.asset` lourds.
+- Ne jamais committer `Library/`, `Temp/`, `Build/`, `Logs/`, `obj/`.
+- Un binaire de plus de 5 Mo sans LFS est refusé.
+
+## 7. Structure du dépôt
+
+```
+beam-mg/
+├─ AGENTS.md
+├─ README.md
+├─ docs/
+│  ├─ ETUDE.md          # étude concept / faisabilité / maps
+│  ├─ CREDITS.md        # attributions et licences (à tenir à jour)
+│  ├─ adr/              # décisions d'architecture (NNNN-titre.md)
+│  └─ legal/            # accords écrits avec les auteurs de mods
+├─ Assets/
+│  └─ _Project/         # tout le contenu maison
+│     ├─ Art/
+│     ├─ Audio/
+│     ├─ Code/
+│     ├─ Data/
+│     ├─ Scenes/
+│     └─ Settings/
+├─ Packages/
+└─ ProjectSettings/
+```
+
+## 8. Assets et licences — RÈGLES DURES
+
+Ces règles ne sont pas négociables, même pour un prototype.
+
+### Interdit
+- **Extraire ou convertir des assets d'un autre jeu** : KN5 d'Assetto Corsa,
+  `.scs` d'ETS2, zips BeamNG, GTA, Forza, etc. Même « juste pour tester ».
+- **Importer un modèle de voiture BeamNG/AC** (mesh, textures, configuration
+  nodes/beams) même s'il est gratuit, bien noté ou « open » : un téléchargement
+  n'est pas une licence.
+- Utiliser des textures, modèles ou sons trouvés sur Google/Pinterest sans licence
+  explicite.
+- Utiliser Google Maps/Bing/Mapbox comme source de terrain ou de texture sans
+  contrat en règle.
+- Republier une map communautaire sans **accord écrit** de son auteur.
+
+### Autorisé et encadré
+- **OpenStreetMap** : licence ODbL. Attribution visible « © les contributeurs
+  d'OpenStreetMap » dans le jeu + `docs/CREDITS.md`. Conserver les données sources
+  et les scripts du pipeline dans le dépôt (partage à l'identique de la base dérivée).
+- **DEM** (Copernicus GLO-30, SRTM) : vérifier la licence de chaque source et la
+  consigner dans `CREDITS.md`.
+- **Assets sous licence commerciale** (asset store, packs) : conserver la facture et
+  la référence de licence.
+- **Mods partenaires** : accord écrit précisant le droit d'utiliser, modifier,
+  décliner sur mobile, la durée, le crédit et l'éventuel partage de revenus.
+  Archiver dans `docs/legal/`.
+- **Modèles de voitures** : originaux, ou sous **licence explicite** d'un moddeur
+  (sources Blender/FBX + accord écrit). Les mods BeamNG bien notés servent de
+  **référence visuelle**, jamais de source d'assets.
+
+### Sourcing des véhicules
+
+Ordre de priorité :
+
+1. Modèle original (in-house ou commandé).
+2. Licence explicite d'un moddeur, avec sources et audit de provenance.
+3. Mod bien noté utilisé comme **référence** (proportions, intérieur), sans copie
+   de géométrie ni de textures.
+
+Règles :
+
+- Une note élevée ou un téléchargement gratuit **ne vaut pas licence**.
+- Vérifier que le mod n'est pas déjà une conversion d'un autre jeu (Forza, AC,
+  GTA) ou qu'il n'embarque pas de logos/marques non licenciés.
+- Exiger une garantie écrite que l'auteur détient les droits.
+- Pas de marque réelle sans licence : utiliser des badges fictifs, comme BeamNG.
+- Toute référence utilisée est consignée dans `docs/CREDITS.md`.
+
+En cas de doute : **demander avant d'intégrer**. Un asset douteux bloque la sortie.
+
+## 9. Budgets de performance
+
+### Desktop (cible minimale : GTX 1060 / RX 580, 1080p)
+- 60 fps stables, frame CPU ≤ 16,6 ms.
+- Simulation véhicule ≤ 4 ms/frame (1 véhicule actif).
+- Rendu ≤ 10 ms, ≤ 1 500 draw calls, ≤ 2 M triangles visibles.
+- RAM ≤ 6 Go, VRAM ≤ 4 Go.
+- Un véhicule : ≤ 400 nœuds, ≤ 4 000 beams.
+
+### Mobile (plus tard)
+- 30 fps minimum, simulation ≤ 3 ms, RAM ≤ 2 Go, ≤ 500 draw calls.
+- Physique LOD : soft-body complet pour le véhicule du joueur, rigide pour le trafic.
+
+### Web (démo, plus tard)
+- Navigateur desktop récent (WebGPU, fallback WebGL2), 30–60 fps.
+- Build initial ≤ 200 Mo, assets streamés, RAM ≤ 2 Go.
+- Headers `COOP`/`COEP`/`CORP` obligatoires pour le multithread (SharedArrayBuffer).
+- Pas de promesse mobile web.
+
+Toute régression > 10 % doit être justifiée dans la PR/commit.
+
+## 10. Qualité et tests
+
+- Tests EditMode pour le solveur : conservation de l'énergie, erreur de contrainte,
+  comportement au yield, rupture de beams, stabilité sur 10 000 pas.
+- Tests PlayMode : une voiture spawn, roule 100 m, freine, ne s'explose pas.
+- Scène de benchmark dédiée (`Scenes/Bench_Physics`) avec budget mesuré.
+- Aucun merge si les tests du solveur échouent.
+- Profiler Unity avant/après toute optimisation ; joindre les chiffres au commit.
+
+Commandes (adapter le chemin Unity) :
+
+```bash
+# Tests EditMode
+Unity -batchmode -projectPath . -runTests -testPlatform EditMode \
+      -testResults TestResults/editmode.xml -quit
+
+# Build Windows
+Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
+```
+
+## 11. Workflow attendu d'un agent
+
+1. Lire `AGENTS.md` puis la section pertinente de `docs/ETUDE.md`.
+2. Vérifier s'il existe un ADR sur le sujet (`docs/adr/`).
+3. Pour toute décision structurante : créer un ADR avant de coder.
+4. Modifier le moins de fichiers possible, respecter l'architecture §5.
+5. Lancer les tests concernés et rapporter les chiffres de perf.
+6. Mettre à jour `docs/CREDITS.md` si un asset est ajouté.
+7. Ne jamais « corriger » la physique en trichant dans le rendu ou l'UI.
+
+## 12. Roadmap résumée
+
+| Phase | Contenu | Sortie |
+|---|---|---|
+| P0 | Cadrage, docs, git + LFS, spike solveur 1 semaine | go/no-go physique |
+| P1 | Prototype soft-body (XPBD, déformation, rupture) | 1 caisse qui crash à 60 fps |
+| P2 | Conduite : moteur, pneus, suspension, inputs | boucle de conduite |
+| P3 | Pipeline carte OSM → Blender → Unity | quartier Analakely/Anosy |
+| P4 | Vertical slice | 1 voiture + 1 map + 1 scénario |
+| P5 | Outils, modding, contenu | alpha |
+| P6 | Mobile, web démo (puis console éventuelle) | — |
+
+Détail, estimations et risques : `docs/ETUDE.md`.
+
+## 13. Références
+
+- Physique BeamNG : <https://www.beamng.com/game/about/physics/>
+- Documentation BeamNG : <https://documentation.beamng.com/>
+- Licence OSM : <https://www.openstreetmap.org/copyright>
+- Unity Web : multithreading Burst <https://docs.unity.com/en-us/engine/6000.6/manual/platform-specific/webgl/develop/web-multithreading/burst>
+- Unity Web : WebGPU <https://docs.unity.com/en-us/engine/6000.6/manual/platform-specific/webgl/develop/graphics>
+- Maps Madagascar communautaires : voir `docs/ETUDE.md` §3.4–3.5

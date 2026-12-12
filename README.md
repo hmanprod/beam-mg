@@ -1,0 +1,77 @@
+# beam-mg
+
+Sandbox de conduite et de crash inspiré de BeamNG.drive, ancré à Madagascar.
+Le cœur du jeu est la **physique soft-body** : les véhicules se déforment, se
+cassent et perdent des pièces.
+
+## Statut
+
+**P0/P1 — cadrage.** Le dépôt **est** le projet Unity 6.7 (URP 17.7, Input
+System 6.7) : vision, étude de faisabilité, squelette de code et map de test à
+venir.
+
+## Documentation
+
+- [`AGENTS.md`](AGENTS.md) — mémoire projet, conventions et règles pour les agents.
+- [`docs/ETUDE.md`](docs/ETUDE.md) — concept BeamNG, faisabilité technique,
+  stratégie d'import des maps.
+- [`docs/CREDITS.md`](docs/CREDITS.md) — attributions et licences.
+- [`docs/maps/test-map.md`](docs/maps/test-map.md) — spécification de la map de test.
+- [`docs/adr/`](docs/adr/) — décisions d'architecture.
+
+## Décisions verrouillées
+
+| Sujet | Choix |
+|---|---|
+| Vision | Sandbox crash + freeroam à Madagascar |
+| Plateformes | Desktop d'abord, mobile ensuite, web en démo (tertiaire) |
+| Moteur | Unity 6 LTS + URP |
+| Physique | Solveur soft-body custom (XPBD) en C# + Burst |
+| Maps | OSM + DEM en base, partenariats avec les auteurs de mods malgaches |
+| Véhicules | Modèles originaux ou licences explicites ; mods BeamNG bien notés = référence, pas d'import direct |
+
+## Stack prévue
+
+Unity 6.7 LTS · URP 17.7 · Input System 6.7 · Cinemachine · Splines · Addressables ·
+Burst/Collections/Mathematics · Blender · OpenStreetMap + DEM ·
+WebGPU/WebGL2 (démo web).
+
+## Démarrage
+
+Prérequis : Unity **6.7 LTS** (6000.7), Git, Git LFS.
+
+```bash
+git lfs install
+# Ouvrir la racine du dépôt dans Unity Hub (Unity 6.7)
+```
+
+Le projet est initialisé avec URP 17.7 et Input System 6.7. Les assembly
+definitions de `Assets/_Project/Code/` sont en place ; la map de test est
+spécifiée dans `docs/maps/test-map.md`.
+
+## Structure
+
+```
+Assets/_Project/     # contenu maison
+├─ Art/              # modèles, textures, matériaux
+├─ Audio/
+├─ Code/
+│  ├─ Simulation/    # solveur, physique — aucun using UnityEngine
+│  ├─ Runtime/       # adaptateurs Unity
+│  ├─ Gameplay/      # modes de jeu, scénarios, UI
+│  ├─ Editor/        # outils
+│  └─ Tests/
+├─ Data/             # ScriptableObjects, JSON
+├─ Scenes/
+└─ Settings/         # URP, quality, input
+
+Packages/            # manifeste Unity (URP, Input System)
+ProjectSettings/     # version éditeur, player settings
+docs/                # étude, ADR, crédits, maps
+```
+
+## Licence
+
+**À définir.** Aucun droit d'utilisation, de modification ou de redistribution
+n'est accordé pour l'instant. Les assets tiers (OSM, DEM, packs) conservent
+leurs licences respectives — voir [`docs/CREDITS.md`](docs/CREDITS.md).
