@@ -24,6 +24,12 @@ namespace BeamMG.Simulation.Vehicle
         public float DamperC;
         public float Radius;
 
+        // Géométrie et état visuel.
+        public Float3 Offset;
+        public Float3 WorldPosition;
+        public Float3 ContactNormal;
+        public Float3 WorldForward;
+
         public Wheel(int anchor, bool isFront, bool isLeft, bool isDriven)
         {
             Anchor = anchor;

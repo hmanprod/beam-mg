@@ -51,6 +51,9 @@ namespace BeamMG.Simulation.Vehicle
         public float Spring;
         public float Damp;
         public float Radius;
+        public float OffsetX;
+        public float OffsetY;
+        public float OffsetZ;
     }
 
     [Serializable]

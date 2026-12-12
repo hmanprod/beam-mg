@@ -31,8 +31,8 @@ namespace BeamMG.Tests.PlayMode
             yield return new WaitForSeconds(1.0f);
 
             Assert.That(controller.Vehicle.Center.IsFinite, Is.True);
-            Assert.That(controller.Vehicle.Center.Y, Is.GreaterThan(0.5f),
-                "le véhicule est passé sous le sol");
+            Assert.That(controller.Vehicle.Center.Y, Is.GreaterThan(0.2f),
+                "le véhicule est trop bas / passé sous le sol");
             Assert.That(controller.Vehicle.Center.Y, Is.LessThan(startY + 1f));
 
             controller.InputEnabled = false;

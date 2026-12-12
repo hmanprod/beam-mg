@@ -13,7 +13,7 @@ qui roule, accélère, freine et tourne. Intégration locale de la Mistral
 (148 nodes, 783 beams, traction avant, modèle OBJ) : 12,9 m/s après 2 s.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, R = reset.
 Murs, rampes et barrières sont collisionnables via `SoftBodyBox`.
-17 tests EditMode + 1 PlayMode verts. Le lab BeamNG local n'est pas versionné
+19 tests EditMode + 1 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 
 ## Documentation

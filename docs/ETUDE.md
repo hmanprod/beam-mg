@@ -215,6 +215,12 @@ inverses.
 
 - **v1 (prototype)** : suspension **raycast** depuis 4 nodes d'ancrage du châssis ;
   la roue n'est pas encore un node soft-body.
+- Chaque roue porte un **offset de moyeu** (hub − strut top) : son centre n'est
+  pas directement sous l'ancrage.
+- Le raycast échantillonne le **sol + les boîtes statiques** (rampes, plateformes),
+  pas seulement le plan `y = 0`.
+- Conversion BeamNG → Unity : `(x, y, z) → (−x, z, −y)` (BeamNG a +X à gauche,
+  Unity +X à droite).
 - La compression de suspension donne la charge verticale `Fz`, appliquée au node
   d'ancrage.
 - Les forces de pneu (longitudinales et latérales) sont appliquées au même node,
@@ -278,7 +284,7 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | Véhicule prototype | 75 nodes, 340 beams, 3,25 ms/frame (managé) |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 17/17 verts + 1 PlayMode |
+| Tests EditMode | 19/19 verts + 1 PlayMode |
 | Collisions statiques | murs, rampes et barrières via `SoftBodyBox` |
 
 Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),

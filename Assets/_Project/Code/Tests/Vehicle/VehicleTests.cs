@@ -135,6 +135,44 @@ namespace BeamMG.Tests.Vehicle
         }
 
         [Test]
+        public void Vehicle_AxesAreRightHanded()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            Assert.That(vehicle.Forward.Z, Is.GreaterThan(0.9f), "forward incorrect");
+            Assert.That(vehicle.Right.X, Is.GreaterThan(0.9f), "right incorrect");
+            Assert.That(vehicle.Up.Y, Is.GreaterThan(0.9f), "up incorrect");
+        }
+
+        [Test]
+        public void Vehicle_WheelsSampleStaticBoxSupport()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            vehicle.World.AddStaticBox(
+                new Float3(0f, 0.5f, 0f),
+                new Float3(4f, 0.5f, 4f),
+                new Float3(1f, 0f, 0f),
+                new Float3(0f, 1f, 0f),
+                new Float3(0f, 0f, 1f));
+
+            for (int i = 0; i < 180; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(AllFinite(vehicle), Is.True);
+
+            for (int i = 0; i < vehicle.Wheels.Length; i++)
+            {
+                Wheel wheel = vehicle.Wheels[i];
+                Assert.That(wheel.IsGrounded, Is.True, $"roue {i} non posée sur la boîte");
+                Assert.That(wheel.WorldPosition.Y, Is.GreaterThan(0.6f),
+                    $"roue {i} reste au niveau du sol");
+            }
+
+            Assert.That(vehicle.Center.Y, Is.GreaterThan(0.8f));
+        }
+
+        [Test]
         public void Benchmark_Vehicle_Managed()
         {
             SoftBodyVehicle vehicle = CreateVehicle();

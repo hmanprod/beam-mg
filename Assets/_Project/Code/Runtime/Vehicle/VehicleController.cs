@@ -21,7 +21,6 @@ namespace BeamMG.Runtime.Vehicle
         public float MaxDeltaTime = 1f / 30f;
         public bool InputEnabled = true;
 
-        private Quaternion[] _wheelBaseRotations;
         private Material _chassisMaterial;
         private Material _wheelMaterial;
         private GameObject _modelInstance;
@@ -38,13 +37,9 @@ namespace BeamMG.Runtime.Vehicle
 
             ChassisVisual = CreateChassisVisual();
             WheelVisuals = new Transform[vehicle.Wheels.Length];
-            _wheelBaseRotations = new Quaternion[vehicle.Wheels.Length];
 
             for (int i = 0; i < vehicle.Wheels.Length; i++)
-            {
                 WheelVisuals[i] = CreateWheelVisual(i);
-                _wheelBaseRotations[i] = Quaternion.Euler(0f, 0f, 90f);
-            }
 
             _initialCenter = ToVector3(Vehicle.Center);
             _spawnCenter = spawnPosition;
@@ -137,14 +132,25 @@ namespace BeamMG.Runtime.Vehicle
             for (int i = 0; i < Vehicle.Wheels.Length; i++)
             {
                 Wheel wheel = Vehicle.Wheels[i];
-                SoftBodyNode anchor = Vehicle.World.Nodes[wheel.Anchor];
-                float restLength = wheel.RestLength > 0f ? wheel.RestLength : Vehicle.RestLength;
-                Vector3 wheelPosition = ToVector3(anchor.Position)
-                                        - ToVector3(Vehicle.Up) * (restLength - wheel.Compression);
+
+                Vector3 wheelPosition = ToVector3(wheel.WorldPosition);
+                Vector3 wheelForward = ToVector3(wheel.WorldForward);
+                Vector3 contactNormal = ToVector3(wheel.ContactNormal);
+
+                if (wheelForward.sqrMagnitude < 1e-6f)
+                    wheelForward = ToVector3(Vehicle.Forward);
+                if (contactNormal.sqrMagnitude < 1e-6f)
+                    contactNormal = ToVector3(Vehicle.Up);
+
+                wheelForward.Normalize();
+                contactNormal.Normalize();
+
+                Vector3 axle = Vector3.Cross(contactNormal, wheelForward).normalized;
+                Quaternion wheelRotation = Quaternion.LookRotation(wheelForward, axle);
 
                 WheelVisuals[i].SetPositionAndRotation(
                     wheelPosition,
-                    rotation * _wheelBaseRotations[i] * Quaternion.Euler(0f, wheel.SpinAngle * Mathf.Rad2Deg, 0f));
+                    wheelRotation * Quaternion.Euler(0f, wheel.SpinAngle * Mathf.Rad2Deg, 0f));
             }
         }
 

@@ -91,6 +91,43 @@ namespace BeamMG.Simulation.SoftBody
             ClearForces();
         }
 
+        /// <summary>
+        /// Cherche la surface de support la plus haute sous une position (sol + boîtes).
+        /// Utilisé par les roues raycast pour grimper les rampes.
+        /// </summary>
+        public bool TrySampleSupport(Float3 position, out Float3 supportPoint, out Float3 normal)
+        {
+            supportPoint = new Float3(position.X, GroundHeight, position.Z);
+            normal = new Float3(0f, 1f, 0f);
+
+            for (int i = 0; i < _staticBoxCount; i++)
+            {
+                ref StaticBox box = ref _staticBoxes[i];
+
+                Float3 local = position - box.Center;
+                float lx = Float3.Dot(local, box.AxisX);
+                float lz = Float3.Dot(local, box.AxisZ);
+
+                if (MathF.Abs(lx) > box.HalfExtents.X || MathF.Abs(lz) > box.HalfExtents.Z)
+                    continue;
+
+                Float3 top = box.Center
+                             + box.AxisX * lx
+                             + box.AxisY * box.HalfExtents.Y
+                             + box.AxisZ * lz;
+
+                // Ignore les faces trop hautes (murs) : une roue ne doit pas
+                // grimper instantanément sur le sommet d'un mur.
+                if (top.Y <= position.Y + 0.4f && top.Y > supportPoint.Y + 1e-4f)
+                {
+                    supportPoint = top;
+                    normal = box.AxisY;
+                }
+            }
+
+            return true;
+        }
+
         public int AddNode(Float3 position, float mass, float radius = 0.05f, float friction = 1f)
         {
             EnsureNodeCapacity(_nodeCount + 1);
