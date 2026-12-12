@@ -161,5 +161,6 @@ Une fois les critères validés :
   caméra de poursuite, HUD, reset `R`.
 - Test PlayMode : `TestMap_LoadsAndVehicleRuns`.
 
-Limites : les murs, rampes et props sont **visuels**. Le solveur ne gère encore
-que le sol plan ; les collisions avec les props sont la prochaine étape.
+Limites : les murs, rampes et barrières sont **collisionnables** via
+`SoftBodyBox`. Les piles de pneus, cônes et poteaux restent visuels pour
+l'instant (collisions cylindriques à ajouter).

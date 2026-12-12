@@ -1,3 +1,4 @@
+using BeamMG.Runtime.Collision;
 using BeamMG.Simulation;
 using BeamMG.Simulation.SoftBody;
 using BeamMG.Simulation.Vehicle;
@@ -47,6 +48,7 @@ namespace BeamMG.Runtime.Vehicle
 
             _initialCenter = ToVector3(Vehicle.Center);
             _spawnCenter = spawnPosition;
+            RegisterStaticBoxes();
             TryLoadMistralModel();
 
             UpdateVisuals();
@@ -146,8 +148,14 @@ namespace BeamMG.Runtime.Vehicle
             }
         }
 
-        private void TryLoadMistralModel()
+        private void RegisterStaticBoxes()
         {
+            SoftBodyBox[] boxes = Object.FindObjectsByType<SoftBodyBox>(FindObjectsSortMode.None);
+            for (int i = 0; i < boxes.Length; i++)
+                boxes[i].Register(Vehicle.World);
+        }
+
+        private void TryLoadMistralModel()        {
             GameObject prefab = Resources.Load<GameObject>("BeamNG/Mistral/kajzercolt");
             if (prefab == null)
                 return;

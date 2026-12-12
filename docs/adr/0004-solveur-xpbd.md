@@ -83,7 +83,7 @@ Machine de dev, Unity 6.7.0f1, Burst 2.0.0, job mono-thread.
 | Véhicule prototype | 75 nodes, 340 beams, 3,25 ms/frame (managé) |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 14/14 verts |
+| Tests EditMode | 17/17 verts + 1 PlayMode |
 
 Conclusion : le solveur est **faisable**, tient le budget avec Burst, et un
 premier véhicule (châssis soft-body + 4 suspensions raycast) roule, accélère,

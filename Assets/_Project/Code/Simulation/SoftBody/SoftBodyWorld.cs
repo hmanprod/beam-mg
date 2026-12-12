@@ -14,6 +14,10 @@ namespace BeamMG.Simulation.SoftBody
         private bool[] _grounded = new bool[64];
         private float[] _maxStrain = new float[128];
         private Float3[] _forces = new Float3[64];
+        private StaticBox[] _staticBoxes = new StaticBox[16];
+        private int _staticBoxCount;
+        private bool[] _wallContact = new bool[64];
+        private Float3[] _wallNormal = new Float3[64];
         private int _nodeCount;
         private int _beamCount;
 
@@ -46,6 +50,34 @@ namespace BeamMG.Simulation.SoftBody
         }
 
         public void ClearForces() => Array.Clear(_forces, 0, _nodeCount);
+
+        public int AddStaticBox(
+            Float3 center,
+            Float3 halfExtents,
+            Float3 axisX,
+            Float3 axisY,
+            Float3 axisZ,
+            float friction = 0.6f,
+            float restitution = 0f)
+        {
+            EnsureStaticBoxCapacity(_staticBoxCount + 1);
+
+            _staticBoxes[_staticBoxCount] = new StaticBox
+            {
+                Center = center,
+                HalfExtents = new Float3(
+                    MathF.Abs(halfExtents.X),
+                    MathF.Abs(halfExtents.Y),
+                    MathF.Abs(halfExtents.Z)),
+                AxisX = axisX.SqrMagnitude > 1e-8f ? axisX.Normalized : new Float3(1f, 0f, 0f),
+                AxisY = axisY.SqrMagnitude > 1e-8f ? axisY.Normalized : new Float3(0f, 1f, 0f),
+                AxisZ = axisZ.SqrMagnitude > 1e-8f ? axisZ.Normalized : new Float3(0f, 0f, 1f),
+                Friction = Clamp01(friction),
+                Restitution = Clamp01(restitution),
+            };
+
+            return _staticBoxCount++;
+        }
 
         public void ResetVelocities()
         {
@@ -136,6 +168,7 @@ namespace BeamMG.Simulation.SoftBody
             for (int s = 0; s < substeps; s++)
             {
                 Array.Clear(_maxStrain, 0, _beamCount);
+                Array.Clear(_wallContact, 0, _nodeCount);
 
                 Integrate(dt);
                 CaptureStrains();
@@ -145,6 +178,7 @@ namespace BeamMG.Simulation.SoftBody
                 {
                     SolveDistanceConstraints(dt);
                     SolveGroundContacts();
+                    SolveStaticBoxes();
                 }
 
                 FinalizeVelocities(dt);
@@ -240,6 +274,82 @@ namespace BeamMG.Simulation.SoftBody
             }
         }
 
+        private void SolveStaticBoxes()
+        {
+            if (_staticBoxCount == 0)
+                return;
+
+            for (int i = 0; i < _nodeCount; i++)
+            {
+                ref SoftBodyNode node = ref _nodes[i];
+                if (node.IsStatic)
+                    continue;
+
+                float radius = node.Radius;
+
+                for (int b = 0; b < _staticBoxCount; b++)
+                {
+                    ref StaticBox box = ref _staticBoxes[b];
+
+                    Float3 offset = node.Position - box.Center;
+                    float lx = Float3.Dot(offset, box.AxisX);
+                    float ly = Float3.Dot(offset, box.AxisY);
+                    float lz = Float3.Dot(offset, box.AxisZ);
+
+                    float cx = ClampValue(lx, -box.HalfExtents.X, box.HalfExtents.X);
+                    float cy = ClampValue(ly, -box.HalfExtents.Y, box.HalfExtents.Y);
+                    float cz = ClampValue(lz, -box.HalfExtents.Z, box.HalfExtents.Z);
+
+                    Float3 closest = box.Center
+                        + box.AxisX * cx
+                        + box.AxisY * cy
+                        + box.AxisZ * cz;
+
+                    Float3 delta = node.Position - closest;
+                    float distanceSq = delta.SqrMagnitude;
+                    if (distanceSq > radius * radius)
+                        continue;
+
+                    Float3 normal;
+                    float penetration;
+
+                    if (distanceSq > 1e-8f)
+                    {
+                        float distance = MathF.Sqrt(distanceSq);
+                        normal = delta / distance;
+                        penetration = radius - distance;
+                    }
+                    else
+                    {
+                        // Node inside the box: push through the nearest face.
+                        float dx = box.HalfExtents.X - MathF.Abs(lx);
+                        float dy = box.HalfExtents.Y - MathF.Abs(ly);
+                        float dz = box.HalfExtents.Z - MathF.Abs(lz);
+
+                        if (dx <= dy && dx <= dz)
+                        {
+                            normal = box.AxisX * (lx >= 0f ? 1f : -1f);
+                            penetration = dx + radius;
+                        }
+                        else if (dy <= dz)
+                        {
+                            normal = box.AxisY * (ly >= 0f ? 1f : -1f);
+                            penetration = dy + radius;
+                        }
+                        else
+                        {
+                            normal = box.AxisZ * (lz >= 0f ? 1f : -1f);
+                            penetration = dz + radius;
+                        }
+                    }
+
+                    node.Position += normal * penetration;
+                    _wallContact[i] = true;
+                    _wallNormal[i] = normal;
+                }
+            }
+        }
+
         private void FinalizeVelocities(float dt)
         {
             float invDt = 1f / dt;
@@ -255,6 +365,16 @@ namespace BeamMG.Simulation.SoftBody
 
                 if (_grounded[i])
                     velocity.Y = MathF.Abs(velocity.Y) * Clamp01(GroundRestitution);
+
+                if (_wallContact[i])
+                {
+                    Float3 normal = _wallNormal[i];
+                    float normalSpeed = Float3.Dot(velocity, normal);
+                    if (normalSpeed < 0f)
+                        velocity -= normal * normalSpeed;
+
+                    velocity *= 0.98f;
+                }
 
                 if (velocity.SqrMagnitude > maxSpeedSq)
                     velocity = velocity.Normalized * MaxVelocity;
@@ -378,6 +498,8 @@ namespace BeamMG.Simulation.SoftBody
             Array.Resize(ref _nodes, size);
             Array.Resize(ref _grounded, size);
             Array.Resize(ref _forces, size);
+            Array.Resize(ref _wallContact, size);
+            Array.Resize(ref _wallNormal, size);
         }
 
         private void EnsureBeamCapacity(int required)
@@ -389,6 +511,18 @@ namespace BeamMG.Simulation.SoftBody
             Array.Resize(ref _beams, size);
             Array.Resize(ref _maxStrain, size);
         }
+
+        private void EnsureStaticBoxCapacity(int required)
+        {
+            if (required <= _staticBoxes.Length)
+                return;
+
+            int size = Math.Max(required, _staticBoxes.Length * 2);
+            Array.Resize(ref _staticBoxes, size);
+        }
+
+        private static float ClampValue(float value, float min, float max) =>
+            value < min ? min : (value > max ? max : value);
 
         private static float Clamp01(float value) =>
             value < 0f ? 0f : (value > 1f ? 1f : value);

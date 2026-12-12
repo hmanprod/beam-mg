@@ -232,7 +232,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   comportement au yield, rupture de beams, stabilité sur 10 000 pas.
 - Tests PlayMode : une voiture spawn, roule 100 m, freine, ne s'explose pas.
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (15 tests EditMode + 1 test PlayMode, dont le benchmark Burst).
+  (17 tests EditMode + 1 test PlayMode, dont le benchmark Burst).
 - Scène de benchmark dédiée (`Assets/_Project/Scenes/Bench_Physics.unity`) avec
   budget mesuré.
 - Map de test : `Assets/_Project/Scenes/TestMap.unity`, greybox généré par
@@ -278,7 +278,7 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 Détail, estimations et risques : `docs/ETUDE.md`.
 
 État au 2026-12-12 : spike solveur, véhicule prototype, scène de test et
-**Mistral local** validés (15 tests EditMode + 1 PlayMode ; châssis 200 nodes à
+**Mistral local** validés (17 tests EditMode + 1 PlayMode ; châssis 200 nodes à
 **1,76 ms Burst**, véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes /
 783 beams à ~12,9 m/s après 2 s). Aucun asset BeamNG n'est commité. Prochaine
 étape : collisions avec les props, réglage du ressenti et rendu.

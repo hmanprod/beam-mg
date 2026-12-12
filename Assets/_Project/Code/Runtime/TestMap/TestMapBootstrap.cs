@@ -1,3 +1,4 @@
+using BeamMG.Runtime.Collision;
 using BeamMG.Runtime.Vehicle;
 using BeamMG.Simulation;
 using BeamMG.Simulation.Vehicle;
@@ -118,11 +119,11 @@ namespace BeamMG.Runtime.TestMap
             Vector3 center = new Vector3(-250f, 0f, 0f);
 
             CreateBox(lab.transform, "Wall_0", center + new Vector3(0f, 1.2f, -24f),
-                new Vector3(30f, 2.4f, 0.8f), Quaternion.identity, _concrete);
+                new Vector3(30f, 2.4f, 0.8f), Quaternion.identity, _concrete, collide: true);
             CreateBox(lab.transform, "Wall_30", center + new Vector3(0f, 1.2f, 0f),
-                new Vector3(30f, 2.4f, 0.8f), Quaternion.Euler(0f, 30f, 0f), _concrete);
+                new Vector3(30f, 2.4f, 0.8f), Quaternion.Euler(0f, 30f, 0f), _concrete, collide: true);
             CreateBox(lab.transform, "Wall_45", center + new Vector3(0f, 1.2f, 24f),
-                new Vector3(30f, 2.4f, 0.8f), Quaternion.Euler(0f, 45f, 0f), _concrete);
+                new Vector3(30f, 2.4f, 0.8f), Quaternion.Euler(0f, 45f, 0f), _concrete, collide: true);
 
             CreateRamp(lab.transform, "Ramp_15", center + new Vector3(-18f, 0.9f, 42f), 15f);
             CreateRamp(lab.transform, "Ramp_25", center + new Vector3(0f, 1.4f, 48f), 25f);
@@ -134,7 +135,7 @@ namespace BeamMG.Runtime.TestMap
                 new Vector3(0.45f, 2.5f, 0.45f), _concrete);
 
             CreateBox(lab.transform, "DropPlatform", center + new Vector3(0f, 1.5f, 70f),
-                new Vector3(10f, 3f, 8f), Quaternion.identity, _concrete);
+                new Vector3(10f, 3f, 8f), Quaternion.identity, _concrete, collide: true);
         }
 
         private void CreateSurfaceStrips()
@@ -163,7 +164,7 @@ namespace BeamMG.Runtime.TestMap
                 CreateCylinder(props.transform, $"Tires_L_{i}", new Vector3(-7.5f, 0.4f, z),
                     new Vector3(1.1f, 0.4f, 1.1f), _rubber);
                 CreateBox(props.transform, $"Barrier_R_{i}", new Vector3(7.5f, 0.5f, z),
-                    new Vector3(0.6f, 1f, 4f), Quaternion.identity, _white);
+                    new Vector3(0.6f, 1f, 4f), Quaternion.identity, _white, collide: true);
             }
 
             for (int i = 0; i < 8; i++)
@@ -218,7 +219,8 @@ namespace BeamMG.Runtime.TestMap
                 position,
                 new Vector3(9f, 0.5f, 14f),
                 Quaternion.Euler(-angle, 0f, 0f),
-                _concrete);
+                _concrete,
+                collide: true);
         }
 
         private static GameObject CreateBox(
@@ -227,7 +229,8 @@ namespace BeamMG.Runtime.TestMap
             Vector3 position,
             Vector3 scale,
             Quaternion rotation,
-            Material material)
+            Material material,
+            bool collide = false)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
@@ -237,6 +240,14 @@ namespace BeamMG.Runtime.TestMap
             go.transform.localScale = scale;
             go.GetComponent<MeshRenderer>().sharedMaterial = material;
             Destroy(go.GetComponent<Collider>());
+
+            if (collide)
+            {
+                var softBodyBox = go.AddComponent<SoftBodyBox>();
+                softBodyBox.Size = scale;
+                softBodyBox.Friction = 0.6f;
+            }
+
             return go;
         }
 
