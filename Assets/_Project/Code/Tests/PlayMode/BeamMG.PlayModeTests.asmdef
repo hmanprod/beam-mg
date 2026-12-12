@@ -1,0 +1,23 @@
+{
+    "name": "BeamMG.PlayModeTests",
+    "rootNamespace": "BeamMG.Tests.PlayMode",
+    "references": [
+        "BeamMG.Simulation",
+        "BeamMG.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

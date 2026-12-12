@@ -548,7 +548,7 @@ Pour P1/P2, ne pas attendre le pipeline OSM. Construire une **petite map fermée
 de 700 × 700 m** (~0,5 km²), plate et modulaire, dédiée aux tests :
 
 - ligne droite de 600 m (accélération, freinage, vitesse max) ;
-- boucle handling de ~1,2 km (virages, slalom, chicane) ;
+- boucle handling de ~640 m (virages, slalom, chicane) ;
 - crash lab (murs 0/30/45°, poteaux, rampes, chute, car-to-car) ;
 - bandes de surfaces (asphalte, gravier, terre, humide) pour calibrer les pneus ;
 - zone suspension (dos d'âne, nids-de-poule, pente 15 %) ;
@@ -561,6 +561,12 @@ de **benchmark** (`Scenes/Bench_Physics`) et de réservoir de prefabs pour
 Analakely/Anosy.
 
 Spécification complète : [`docs/maps/test-map.md`](maps/test-map.md).
+
+**Implémentation** : le greybox est généré par `TestMapBootstrap` dans la scène
+`Assets/_Project/Scenes/TestMap.unity` (menu `beam-mg/Build Test Map Scene`).
+Le véhicule se conduit à la manette ou au clavier (WASD, R = reset), avec caméra
+de poursuite et HUD. Les props sont visuels : le solveur ne gère encore que le
+sol plan, pas les collisions avec les murs.
 
 ---
 

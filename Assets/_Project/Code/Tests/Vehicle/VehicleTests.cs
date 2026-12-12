@@ -4,6 +4,7 @@ using BeamMG.Simulation;
 using BeamMG.Simulation.SoftBody;
 using BeamMG.Simulation.Vehicle;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace BeamMG.Tests.Vehicle
 {
@@ -111,6 +112,26 @@ namespace BeamMG.Tests.Vehicle
 
             Assert.That(AllFinite(vehicle), Is.True);
             Assert.That(vehicle.Center.Magnitude, Is.LessThan(1000f));
+        }
+
+        [Test]
+        public void Vehicle_ResetRestoresSpawn()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Throttle = 1f;
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Reset(new Float3(0f, 2f, 0f));
+
+            Assert.That(vehicle.Center.X, Is.EqualTo(0f).Within(0.1f));
+            Assert.That(vehicle.Center.Y, Is.EqualTo(2f).Within(0.1f));
+            Assert.That(vehicle.Center.Z, Is.EqualTo(0f).Within(0.1f));
+            Assert.That(Mathf.Abs(vehicle.Speed), Is.LessThan(0.1f));
         }
 
         [Test]

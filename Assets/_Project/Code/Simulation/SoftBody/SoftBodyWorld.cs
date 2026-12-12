@@ -47,6 +47,18 @@ namespace BeamMG.Simulation.SoftBody
 
         public void ClearForces() => Array.Clear(_forces, 0, _nodeCount);
 
+        public void ResetVelocities()
+        {
+            for (int i = 0; i < _nodeCount; i++)
+            {
+                ref SoftBodyNode node = ref _nodes[i];
+                node.Velocity = Float3.Zero;
+                node.PreviousPosition = node.Position;
+            }
+
+            ClearForces();
+        }
+
         public int AddNode(Float3 position, float mass, float radius = 0.05f, float friction = 1f)
         {
             EnsureNodeCapacity(_nodeCount + 1);

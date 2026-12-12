@@ -6,11 +6,12 @@ cassent et perdent des pièces.
 
 ## Statut
 
-**P0/P1 — solveur et véhicule prototype validés.** Projet Unity 6.7 (URP 17.7,
-Input System 6.7) avec solveur soft-body XPBD : 200 nodes / 1 312 beams à
-**1,76 ms/frame** (Burst). Véhicule prototype (75 nodes, 4 suspensions raycast)
-qui roule, accélère, freine et tourne. 14 tests EditMode verts. Prochaine étape :
-map de test jouable et rendu.
+**P1 — première scène jouable.** Projet Unity 6.7 (URP 17.7, Input System 6.7)
+avec solveur soft-body XPBD : 200 nodes / 1 312 beams à **1,76 ms/frame** (Burst).
+Véhicule prototype (75 nodes, 4 suspensions raycast) qui roule, accélère, freine
+et tourne. Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette,
+R = reset. 15 tests EditMode + 1 PlayMode verts. Prochaine étape : collisions
+avec les props, ressenti et rendu.
 
 ## Documentation
 
@@ -48,8 +49,9 @@ git lfs install
 ```
 
 Le projet est initialisé avec URP 17.7 et Input System 6.7. Les assembly
-definitions de `Assets/_Project/Code/` sont en place ; la map de test est
-spécifiée dans `docs/maps/test-map.md`.
+definitions de `Assets/_Project/Code/` sont en place. Pour jouer le greybox :
+ouvrir `Assets/_Project/Scenes/TestMap.unity`, lancer Play, puis WASD/manette
+(R = reset).
 
 ## Structure
 

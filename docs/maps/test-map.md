@@ -2,7 +2,7 @@
 
 > Petit terrain fermé pour valider la physique, la conduite et les dégâts avant
 > la vraie map Analakely/Anosy.
-> Statut : spécification P1.5 · Dernière mise à jour : 2026-12-12
+> Statut : P1.5 — greybox implémenté · Dernière mise à jour : 2026-12-12
 
 ## 1. Objectif
 
@@ -47,7 +47,7 @@ bâtiments détaillés.
 │  Ligne droite 600 m  ────────────────────────────────►  │
 │  (accélération, freinage, vitesse de pointe)            │
 │                                                         │
-│      ╭──────────── Boucle handling 1,2 km ─────────╮    │
+│      ╭──────────── Boucle handling ~640 m ──────────╮    │
 │      │  90°, hairpin, courbe dégressive, chicane  │    │
 │      │  slalom                                     │    │
 │      ╰─────────────────────────────────────────────╯    │
@@ -64,7 +64,7 @@ bâtiments détaillés.
 | Zone | Dimensions | Usage |
 |---|---|---|
 | Ligne droite | 600 × 10 m | 0–100, 100–0, vitesse max, stabilité |
-| Boucle handling | ~1,2 km | virages, trajectoires, transfert de masse |
+| Boucle handling | ~640 m | virages, trajectoires, transfert de masse |
 | Slalom / chicane | 200 m | réactivité, ESP/ABS |
 | Crash lab | 120 × 120 m | murs d'impact, poteaux, rampes 15/25/35° |
 | Plateforme de chute | 3 m de haut | suspension, atterrissage, déformation |
@@ -146,6 +146,20 @@ bâtiments détaillés.
 Une fois les critères validés :
 
 1. Réutiliser le kit de props et les surfaces pour Analakely/Anosy.
-2. Garder cette scène comme **benchmark** (`Scenes/Bench_Physics`).
+2. Garder cette scène comme **benchmark** (`Assets/_Project/Scenes/Bench_Physics.unity`).
 3. Ajouter progressivement des éléments de la map réelle (trottoirs, pentes,
    carrefours) sans changer l'échelle 1:1.
+
+## 10. Implémentation actuelle (2026-12-12)
+
+- Scène : `Assets/_Project/Scenes/TestMap.unity`.
+- Génération : `TestMapBootstrap` (runtime) + `TestMapSceneBuilder`
+  (menu `beam-mg/Build Test Map Scene`).
+- Contenu : sol 700 × 700 m, ligne droite 600 m, boucle ~640 m, crash lab,
+  bandes de surfaces, props.
+- Véhicule : châssis soft-body + 4 suspensions raycast, conduite clavier/manette,
+  caméra de poursuite, HUD, reset `R`.
+- Test PlayMode : `TestMap_LoadsAndVehicleRuns`.
+
+Limites : les murs, rampes et props sont **visuels**. Le solveur ne gère encore
+que le sol plan ; les collisions avec les props sont la prochaine étape.

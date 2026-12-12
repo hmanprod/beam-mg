@@ -69,9 +69,30 @@ namespace BeamMG.Simulation.Vehicle
             }
         }
 
-        public void Step(float deltaTime)
+        public void Reset(Float3 center)
         {
-            if (deltaTime <= 0f)
+            Float3 offset = center - Center;
+            World.Translate(offset);
+            World.ResetVelocities();
+
+            for (int i = 0; i < Wheels.Length; i++)
+            {
+                Wheel wheel = Wheels[i];
+                wheel.Compression = 0f;
+                wheel.NormalForce = 0f;
+                wheel.SlipAngle = 0f;
+                wheel.SlipRatio = 0f;
+                wheel.AngularVelocity = 0f;
+                wheel.IsGrounded = false;
+            }
+
+            Throttle = 0f;
+            Brake = 0f;
+            Steering = 0f;
+        }
+
+        public void Step(float deltaTime)
+        {            if (deltaTime <= 0f)
                 return;
 
             Throttle = Clamp01(Throttle);
