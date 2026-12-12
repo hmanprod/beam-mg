@@ -31,13 +31,35 @@ namespace BeamMG.Simulation.Vehicle
 
         // Pneus.
         public float TireFriction = 1.0f;
-        public float CorneringStiffness = 8f;
+        public float LoadSensitivity = 0.15f;
         public float RollingResistance = 0.015f;
+        public float WheelInertia = 1.2f;
+        public float MaxWheelAngularVelocity = 220f;
+
+        // Courbe de glissement : montée jusqu'au pic, puis chute vers la
+        // friction de glissement.
+        public float PeakSlipRatio = 0.12f;
+        public float SlidingSlipRatio = 0.45f;
+        public float SlidingFrictionRatio = 0.75f;
+        public float PeakSlipAngle = 0.10f;
+        public float SlidingSlipAngle = 0.35f;
+
+        // ABS simplifié : réduit le couple de frein quand la roue se bloque.
+        public float AbsStrength = 0.85f;
+        public float AbsMinimumTorque = 0.12f;
+
+        // Contrôle de traction simplifié et plafond de vitesse de roue.
+        public float TcStrength = 0.8f;
+        public float TcMinimumTorque = 0.10f;
+        public float MaxWheelSurfaceSpeed = 42f;
 
         // Groupe motopropulseur simplifié.
         public float MaxDriveForce = 7000f;
         public float MaxBrakeForce = 16000f;
         public float MaxSteerAngle = 0.5f;
+
+        private float _totalMass;
+        private int _drivenWheelCount;
 
         public SoftBodyVehicle(SoftBodyWorld world, Wheel[] wheels)
         {
@@ -45,6 +67,20 @@ namespace BeamMG.Simulation.Vehicle
             Wheels = wheels;
             World.Substeps = 8;
             World.Iterations = 6;
+            _totalMass = 0f;
+            for (int i = 0; i < World.NodeCount; i++)
+            {
+                if (World.Nodes[i].InverseMass > 0f)
+                    _totalMass += 1f / World.Nodes[i].InverseMass;
+            }
+
+            _drivenWheelCount = 0;
+            for (int i = 0; i < Wheels.Length; i++)
+            {
+                if (Wheels[i].IsDriven)
+                    _drivenWheelCount++;
+            }
+
             RefreshWheelGeometry();
         }
 
@@ -157,7 +193,7 @@ namespace BeamMG.Simulation.Vehicle
             UpdateAxes();
 
             for (int i = 0; i < Wheels.Length; i++)
-                ApplyWheel(Wheels[i]);
+                ApplyWheel(Wheels[i], deltaTime);
 
             World.Step(deltaTime);
 
@@ -209,14 +245,23 @@ namespace BeamMG.Simulation.Vehicle
                    + Forward * local.Z;
         }
 
-        private void ApplyWheel(Wheel wheel)
+        private void ApplyWheel(Wheel wheel, float deltaTime)
         {
             SoftBodyNode anchor = World.Nodes[wheel.Anchor];
 
             float radius = wheel.Radius > 0f ? wheel.Radius : WheelRadius;
             float springK = wheel.SpringK > 0f ? wheel.SpringK : SpringK;
             float damperC = wheel.DamperC > 0f ? wheel.DamperC : DamperC;
+            float driveTorque = wheel.IsDriven
+                ? Throttle * MaxDriveForce * radius / Math.Max(1, _drivenWheelCount)
+                : 0f;
+            float torqueCurve = Clamp(
+                1f - MathF.Abs(wheel.AngularVelocity * radius) / MathF.Max(1f, MaxWheelSurfaceSpeed),
+                0.05f,
+                1f);
+            driveTorque *= torqueCurve;
 
+            float brakeTorque = Brake * MaxBrakeForce * radius / Math.Max(1, Wheels.Length);
             Float3 wheelCenter = ComputeWheelCenter(wheel, 0f);
             World.TrySampleSupport(wheelCenter, out Float3 supportPoint, out Float3 normal);
 
@@ -224,12 +269,19 @@ namespace BeamMG.Simulation.Vehicle
 
             if (penetration <= 0f)
             {
+                float freeTorque = driveTorque - SmoothBrakeTorque(brakeTorque, wheel.AngularVelocity);
+
+                wheel.AngularVelocity += freeTorque / WheelInertia * deltaTime;
+                wheel.AngularVelocity = Clamp(
+                    wheel.AngularVelocity,
+                    -MaxWheelAngularVelocity,
+                    MaxWheelAngularVelocity);
+
                 wheel.IsGrounded = false;
                 wheel.Compression = 0f;
                 wheel.NormalForce = 0f;
                 wheel.SlipAngle = 0f;
                 wheel.SlipRatio = 0f;
-                wheel.AngularVelocity *= 0.99f;
                 wheel.WorldPosition = wheelCenter;
                 wheel.ContactNormal = Up;
                 wheel.WorldForward = wheel.IsFront
@@ -270,32 +322,147 @@ namespace BeamMG.Simulation.Vehicle
             float lateralSpeed = Float3.Dot(velocity, wheelRight);
             float slipAngle = MathF.Atan2(lateralSpeed, MathF.Abs(longitudinalSpeed) + 1f);
 
-            float maxFriction = TireFriction * normalForce;
-            float lateralForce = -CorneringStiffness * slipAngle * normalForce;
-            lateralForce = Clamp(lateralForce, -maxFriction, maxFriction);
+            float staticLoad = _totalMass * 9.81f / Math.Max(1, Wheels.Length);
+            float loadRatio = normalForce / Math.Max(1f, staticLoad);
+            float friction = TireFriction * Clamp(
+                1f - LoadSensitivity * (loadRatio - 1f),
+                0.5f,
+                1.2f);
+            float maxFriction = friction * normalForce;
 
-            float driveForce = wheel.IsDriven
-                ? Throttle * MaxDriveForce * 0.5f * SpeedFalloff(longitudinalSpeed)
-                : 0f;
-            float brakeForce = Brake * MaxBrakeForce * 0.25f;
-            float rollingForce = RollingResistance * normalForce * MathF.Sign(longitudinalSpeed);
+            float wheelSurfaceSpeed = wheel.AngularVelocity * radius;
+            float slipRatio = (wheelSurfaceSpeed - longitudinalSpeed)
+                              / Math.Max(1.5f, MathF.Abs(longitudinalSpeed));
+            slipRatio = Clamp(slipRatio, -2f, 2f);
 
-            float longitudinalForce = driveForce
-                                      - brakeForce * MathF.Sign(longitudinalSpeed)
-                                      - rollingForce;
-            longitudinalForce = Clamp(longitudinalForce, -maxFriction, maxFriction);
+            // Contrôle de traction : limite le couple moteur quand la roue
+            // motrice patine au-delà du pic d'adhérence.
+            if (wheel.IsDriven && Throttle > 0.01f && slipRatio > PeakSlipRatio)
+            {
+                float span = MathF.Max(0.05f, SlidingSlipRatio - PeakSlipRatio);
+                float scale = 1f - TcStrength *
+                    ((slipRatio - PeakSlipRatio) / span);
+                driveTorque *= Clamp(scale, TcMinimumTorque, 1f);
+            }
+
+            // Force longitudinale : courbe pic/glissement (pas un simple clamp
+            // linéaire) pour que la roue bloquée perde de l'adhérence au lieu
+            // d'osciller entre freinage et accélération.
+            float longitudinalForce = SlipForce(slipRatio, maxFriction);
+            float lateralForce = -SlipForce(
+                slipAngle,
+                maxFriction,
+                PeakSlipAngle,
+                SlidingSlipAngle);
+
+            // Ellipse de friction : la force combinée ne dépasse pas maxFriction.
+            float forceMagnitude = MathF.Sqrt(
+                longitudinalForce * longitudinalForce +
+                lateralForce * lateralForce);
+
+            if (forceMagnitude > maxFriction && forceMagnitude > 1e-6f)
+            {
+                float scale = maxFriction / forceMagnitude;
+                longitudinalForce *= scale;
+                lateralForce *= scale;
+            }
+
+            float absScale = ComputeAbsScale(slipRatio);
+            float appliedBrakeTorque =
+                SmoothBrakeTorque(brakeTorque, wheel.AngularVelocity) * absScale;
+            float rollingTorque = RollingResistance * normalForce * radius
+                                  * SmoothBrakeTorque(1f, wheel.AngularVelocity);
+            float netTorque = driveTorque
+                              - appliedBrakeTorque
+                              - longitudinalForce * radius
+                              - rollingTorque;
+
+            // Intégration semi-implicite : la raideur du pneu vue par la roue
+            // est très grande devant 1/dt. Sans ce terme, une roue libre
+            // oscille au lieu de suivre la route.
+            float tireRotationalStiffness = maxFriction * radius * radius /
+                (MathF.Max(0.5f, MathF.Abs(longitudinalSpeed)) *
+                 MathF.Max(0.02f, PeakSlipRatio));
+            float effectiveInertia = WheelInertia +
+                                     deltaTime * tireRotationalStiffness;
+
+            wheel.AngularVelocity += netTorque / effectiveInertia * deltaTime;
+            wheel.AngularVelocity = Clamp(
+                wheel.AngularVelocity,
+                -MaxWheelAngularVelocity,
+                MaxWheelAngularVelocity);
+
+            if (Brake > 0.01f &&
+                MathF.Abs(wheel.AngularVelocity) < 0.5f &&
+                MathF.Abs(longitudinalSpeed) < 0.5f)
+            {
+                wheel.AngularVelocity = 0f;
+            }
 
             wheel.SlipAngle = slipAngle;
-            wheel.SlipRatio = longitudinalSpeed / 20f;
-            wheel.AngularVelocity = longitudinalSpeed / radius;
+            wheel.SlipRatio = slipRatio;
 
             World.AddForce(
                 wheel.Anchor,
                 wheelForward * longitudinalForce + wheelRight * lateralForce);
         }
 
-        private static float SpeedFalloff(float speed) =>
-            MathF.Max(0.15f, 1f - MathF.Abs(speed) / 55f);
+        private float SlipForce(float slip, float maxFriction) =>
+            SlipForce(slip, maxFriction, PeakSlipRatio, SlidingSlipRatio);
+
+        private float SlipForce(
+            float slip,
+            float maxFriction,
+            float peakSlip,
+            float slidingSlip)
+        {
+            float magnitude = MathF.Abs(slip);
+            if (magnitude < 1e-6f)
+                return 0f;
+
+            float normalized;
+            if (magnitude <= peakSlip)
+            {
+                normalized = peakSlip > 1e-6f ? magnitude / peakSlip : 1f;
+            }
+            else
+            {
+                float span = MathF.Max(1e-4f, slidingSlip - peakSlip);
+                float falloff = Clamp01((magnitude - peakSlip) / span);
+                normalized = 1f - (1f - SlidingFrictionRatio) * falloff;
+            }
+
+            return MathF.Sign(slip) * normalized * maxFriction;
+        }
+
+        private float ComputeAbsScale(float slipRatio)
+        {
+            if (Brake <= 0.01f)
+                return 1f;
+
+            float excess = MathF.Abs(slipRatio) - PeakSlipRatio;
+            if (excess <= 0f)
+                return 1f;
+
+            float span = MathF.Max(0.05f, SlidingSlipRatio - PeakSlipRatio);
+            return Clamp(
+                1f - AbsStrength * (excess / span),
+                AbsMinimumTorque,
+                1f);
+        }
+
+        /// <summary>
+        /// Couple de frein progressif : proportionnel à la vitesse angulaire
+        /// autour de zéro, donc il ne peut pas inverser le sens de la roue.
+        /// </summary>
+        private static float SmoothBrakeTorque(float torque, float angularVelocity)
+        {
+            float magnitude = MathF.Abs(angularVelocity);
+            if (magnitude < 1e-4f)
+                return 0f;
+
+            return torque * (angularVelocity / (magnitude + 2f));
+        }
 
         private static Float3 RotateAroundAxis(Float3 direction, Float3 axis, float angle)
         {

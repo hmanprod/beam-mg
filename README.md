@@ -10,10 +10,12 @@ cassent et perdent des pièces.
 Input System 6.7) avec solveur soft-body XPBD : 200 nodes / 1 312 beams à
 **1,76 ms/frame** (Burst). Véhicule prototype (75 nodes, 4 suspensions raycast)
 qui roule, accélère, freine et tourne. Intégration locale de la Mistral
-(148 nodes, 783 beams, traction avant, modèle OBJ) : 12,9 m/s après 2 s.
+(148 nodes, 783 beams, traction avant, modèle OBJ) : environ **65 km/h après
+6 s** et arrêt complet au frein. Modèle pneu avec courbe pic/glissement,
+sensibilité à la charge, ABS et contrôle de traction simplifiés.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, R = reset.
 Murs, rampes et barrières sont collisionnables via `SoftBodyBox`.
-19 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+18 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral est skinné sur les nodes (déformation de caisse).
 MCP officiel Unity CLI connecté à OpenCode (`capture_game_view`,

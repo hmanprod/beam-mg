@@ -81,6 +81,68 @@ namespace BeamMG.Tests.Vehicle
         }
 
         [Test]
+        public void Vehicle_WheelsFollowGroundSpeed()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Throttle = 1f;
+            for (int i = 0; i < 180; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(vehicle.Speed, Is.GreaterThan(5f));
+
+            for (int i = 0; i < vehicle.Wheels.Length; i++)
+            {
+                Wheel wheel = vehicle.Wheels[i];
+                if (!wheel.IsGrounded)
+                    continue;
+
+                Assert.That(MathF.Abs(wheel.SlipRatio), Is.LessThan(0.35f),
+                    $"roue {i} : glissement longitudinal excessif ({wheel.SlipRatio:0.00})");
+            }
+        }
+
+        [Test]
+        public void Vehicle_BrakesWithoutLockingWheels()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Throttle = 1f;
+            for (int i = 0; i < 120; i++)
+                vehicle.Step(1f / 60f);
+
+            float speedBefore = vehicle.Speed;
+            vehicle.Throttle = 0f;
+            vehicle.Brake = 1f;
+
+            // 0,33 s de freinage : l'ABS doit garder les roues dans la zone
+            // de glissement, pas les bloquer.
+            for (int i = 0; i < 20; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(vehicle.Speed, Is.LessThan(speedBefore * 0.9f),
+                "le freinage ne ralentit pas le véhicule");
+            Assert.That(MathF.Abs(vehicle.Forward.X), Is.LessThan(0.2f),
+                "le véhicule part en tête-à-queue au freinage");
+
+            for (int i = 0; i < vehicle.Wheels.Length; i++)
+            {
+                Wheel wheel = vehicle.Wheels[i];
+                if (!wheel.IsGrounded)
+                    continue;
+
+                Assert.That(MathF.Abs(wheel.SlipRatio), Is.LessThan(0.9f),
+                    $"roue {i} bloquée malgré l'ABS ({wheel.SlipRatio:0.00})");
+            }
+        }
+
+        [Test]
         public void Vehicle_Steers()
         {
             SoftBodyVehicle vehicle = CreateVehicle();

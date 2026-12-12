@@ -221,9 +221,12 @@ inverses.
   pas seulement le plan `y = 0`.
 - Le **visuel des roues** est ancré au repère rigide de la caisse (centre +
   orientation) tant que le mesh n'est pas skiné sur les nodes.
-- **Modèle pneu actuel** : simplifié (angle de glisse, friction constante,
-  résistance au roulement). Le modèle BeamNG (`pressureWheels`, Lua ABS/TC/ESC,
-  sensibilité à la charge) n'est pas porté.
+- **Modèle pneu actuel** : courbe de glissement avec pic (~0,12 de slip
+  longitudinal, ~0,10 rad d'angle de glisse) puis chute vers la friction de
+  glissement, sensibilité à la charge, ellipse de friction, inertie de roue et
+  intégration semi-implicite. ABS et contrôle de traction simplifiés limitent
+  le blocage et le patinage. Le modèle BeamNG complet (`pressureWheels`, Lua
+  ABS/TC/ESC, Pacejka détaillée) n'est pas encore porté.
 - Conversion BeamNG → Unity : `(x, y, z) → (−x, z, −y)` (BeamNG a +X à gauche,
   Unity +X à droite).
 - La compression de suspension donne la charge verticale `Fz`, appliquée au node
@@ -232,8 +235,9 @@ inverses.
   puis propagées au châssis par le solveur.
 - **Évolution** : roue soft-body reliée par beams, pour simuler les dégâts de
   suspension et la perte de roue.
-- Modèle pneu v1 : **Pacejka simplifiée** (magic formula à 3 coefficients) ou
-  modèle brush simplifié. Suffisant pour le ressenti, extensible ensuite.
+- Modèle pneu v2 : courbe pic/glissement, ABS/TC, charge et friction
+  combinée. Évolution possible vers une Pacejka à plus de coefficients ou un
+  modèle brush, et un différentiel réel.
 - Le volant agit sur l'angle de roue ; l'anti-roulis est optionnel.
 
 ### 2.2.5 Groupe motopropulseur
