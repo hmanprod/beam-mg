@@ -24,7 +24,7 @@ namespace BeamMG.Runtime.Vehicle
         public float OrbitMaxPitch = 78f;
         public float OrbitMinDistance = 2.5f;
         public float OrbitMaxDistance = 18f;
-        public float OrbitZoomFactor = 0.18f;
+        public float OrbitZoomFactor = 0.35f;
         public float OrbitSmoothing = 20f;
 
         private bool _orbiting;
