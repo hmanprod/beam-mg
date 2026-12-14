@@ -16,6 +16,10 @@ namespace BeamMG.Simulation.Vehicle
         public VehicleBeamDefinition[] Beams;
         public VehicleWheelDefinition[] Wheels;
         public VehicleEngineDefinition Engine;
+        public float AntiRollFront;
+        public float AntiRollRear;
+        public float BrakeBiasFront;
+        public float AckermannFactor;
     }
 
     [Serializable]
@@ -52,6 +56,10 @@ namespace BeamMG.Simulation.Vehicle
         public float RestLength;
         public float Spring;
         public float Damp;
+        public float Bounce;
+        public float Rebound;
+        public float CamberDeg;
+        public float ToeDeg;
         public float Radius;
         public float OffsetX;
         public float OffsetY;

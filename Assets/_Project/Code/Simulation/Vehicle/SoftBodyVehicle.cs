@@ -31,6 +31,12 @@ namespace BeamMG.Simulation.Vehicle
         public float SpringK = 30000f;
         public float DamperC = 3000f;
         public float MaxNormalForce = 60000f;
+        public float AntiRollFront;
+        public float AntiRollRear;
+
+        // Direction / freins (phase 2, inspirés des principes VDrift).
+        public float AckermannFactor = 0.8f;
+        public float BrakeBiasFront = 0.65f;
 
         // Pneus : modèle Pacejka (Tire/PacejkaTire.cs).
         public readonly PacejkaTire Tire = new PacejkaTire();
@@ -54,6 +60,16 @@ namespace BeamMG.Simulation.Vehicle
 
         private float _totalMass;
         private int _drivenWheelCount;
+        private int _frontWheelCount;
+        private int _rearWheelCount;
+        private int _frontLeftIndex = -1;
+        private int _frontRightIndex = -1;
+        private int _rearLeftIndex = -1;
+        private int _rearRightIndex = -1;
+        private float _wheelbase = 2.5f;
+        private float _trackFront = 1.5f;
+        private float _trackRear = 1.5f;
+        private float[] _sampledCompression = new float[0];
 
         public SoftBodyVehicle(SoftBodyWorld world, Wheel[] wheels, VehicleEngineDefinition engine = null)
         {
@@ -76,11 +92,32 @@ namespace BeamMG.Simulation.Vehicle
             }
 
             _drivenWheelCount = 0;
+            _frontWheelCount = 0;
+            _rearWheelCount = 0;
             for (int i = 0; i < Wheels.Length; i++)
             {
-                if (Wheels[i].IsDriven)
+                Wheel wheel = Wheels[i];
+                if (wheel.IsDriven)
                     _drivenWheelCount++;
+                if (wheel.IsFront)
+                {
+                    _frontWheelCount++;
+                    if (wheel.IsLeft)
+                        _frontLeftIndex = i;
+                    else
+                        _frontRightIndex = i;
+                }
+                else
+                {
+                    _rearWheelCount++;
+                    if (wheel.IsLeft)
+                        _rearLeftIndex = i;
+                    else
+                        _rearRightIndex = i;
+                }
             }
+
+            _sampledCompression = new float[Wheels.Length];
 
             Tire.NominalLoad = _totalMass * 9.81f / Math.Max(1, Wheels.Length);
             Tire.RefreshPeaks();
@@ -109,6 +146,30 @@ namespace BeamMG.Simulation.Vehicle
                 wheel.WorldPosition = world;
                 wheel.ContactNormal = Up;
                 wheel.WorldForward = Forward;
+            }
+
+            if (_frontLeftIndex >= 0 && _frontRightIndex >= 0)
+            {
+                _trackFront = MathF.Abs(
+                    Wheels[_frontLeftIndex].LocalRestPosition.X -
+                    Wheels[_frontRightIndex].LocalRestPosition.X);
+            }
+
+            if (_rearLeftIndex >= 0 && _rearRightIndex >= 0)
+            {
+                _trackRear = MathF.Abs(
+                    Wheels[_rearLeftIndex].LocalRestPosition.X -
+                    Wheels[_rearRightIndex].LocalRestPosition.X);
+            }
+
+            if (_frontLeftIndex >= 0 && _frontRightIndex >= 0 &&
+                _rearLeftIndex >= 0 && _rearRightIndex >= 0)
+            {
+                float frontZ = (Wheels[_frontLeftIndex].LocalRestPosition.Z +
+                                Wheels[_frontRightIndex].LocalRestPosition.Z) * 0.5f;
+                float rearZ = (Wheels[_rearLeftIndex].LocalRestPosition.Z +
+                               Wheels[_rearRightIndex].LocalRestPosition.Z) * 0.5f;
+                _wheelbase = MathF.Max(0.5f, frontZ - rearZ);
             }
         }
 
@@ -215,6 +276,10 @@ namespace BeamMG.Simulation.Vehicle
 
             Powertrain.Update(deltaTime, Throttle, Brake, drivenOmega);
 
+            UpdateSteeringAngles();
+            SampleCompressions();
+            ApplyAntiRollBars();
+
             for (int i = 0; i < Wheels.Length; i++)
                 ApplyWheel(Wheels[i], deltaTime);
 
@@ -268,6 +333,71 @@ namespace BeamMG.Simulation.Vehicle
                    + Forward * local.Z;
         }
 
+        private void UpdateSteeringAngles()
+        {
+            float maxAngle = Steering * MaxSteerAngle;
+            float ackermann = Clamp(AckermannFactor, 0f, 1f);
+            float k = ackermann * 0.5f * MathF.Max(0.5f, _trackFront) /
+                      MathF.Max(0.5f, _wheelbase);
+            bool hasSteer = MathF.Abs(maxAngle) > 1e-4f;
+            float cotBase = hasSteer
+                ? 1f / MathF.Tan(MathF.Min(MathF.PI * 0.5f - 0.02f, MathF.Abs(maxAngle)))
+                : 0f;
+
+            for (int i = 0; i < Wheels.Length; i++)
+            {
+                Wheel wheel = Wheels[i];
+                float steer = 0f;
+
+                if (wheel.IsFront && hasSteer)
+                {
+                    // Braquage positif = à droite : la roue droite est
+                    // l'intérieure, la gauche l'extérieure (et inversement).
+                    bool inner = maxAngle > 0f ? !wheel.IsLeft : wheel.IsLeft;
+                    float cot = inner ? cotBase - k : cotBase + k;
+                    cot = MathF.Max(0.05f, cot);
+                    steer = MathF.Sign(maxAngle) * MathF.Atan(1f / cot);
+                }
+
+                // Toe positif = pincement vers le centre du véhicule.
+                float toeAngle = wheel.IsLeft ? wheel.Toe : -wheel.Toe;
+                wheel.SteerAngle = steer + toeAngle;
+            }
+        }
+
+        private void SampleCompressions()
+        {
+            for (int i = 0; i < Wheels.Length; i++)
+            {
+                Wheel wheel = Wheels[i];
+                float radius = wheel.Radius > 0f ? wheel.Radius : WheelRadius;
+                Float3 wheelCenter = ComputeWheelCenter(wheel, 0f);
+                World.TrySampleSupport(wheelCenter, out Float3 supportPoint, out _);
+                float penetration = (supportPoint.Y + radius) - wheelCenter.Y;
+                _sampledCompression[i] = penetration > 0f
+                    ? Math.Min(penetration, Travel)
+                    : 0f;
+            }
+        }
+
+        private void ApplyAntiRollBars()
+        {
+            ApplyAntiRollAxle(_frontLeftIndex, _frontRightIndex, AntiRollFront);
+            ApplyAntiRollAxle(_rearLeftIndex, _rearRightIndex, AntiRollRear);
+        }
+
+        private void ApplyAntiRollAxle(int leftIndex, int rightIndex, float stiffness)
+        {
+            if (stiffness <= 0f || leftIndex < 0 || rightIndex < 0)
+                return;
+
+            float difference = _sampledCompression[leftIndex] -
+                               _sampledCompression[rightIndex];
+            float force = stiffness * difference;
+            World.AddForce(Wheels[leftIndex].Anchor, Up * force);
+            World.AddForce(Wheels[rightIndex].Anchor, Up * -force);
+        }
+
         private void ApplyWheel(Wheel wheel, float deltaTime)
         {
             SoftBodyNode anchor = World.Nodes[wheel.Anchor];
@@ -279,10 +409,14 @@ namespace BeamMG.Simulation.Vehicle
                 ? Powertrain.WheelTorque / Math.Max(1, _drivenWheelCount)
                 : 0f;
 
-            float brakeTorque = Brake * MaxBrakeForce * radius / Math.Max(1, Wheels.Length);
+            float brakeBias = Clamp(BrakeBiasFront, 0f, 1f);
+            float brakeShare = wheel.IsFront
+                ? brakeBias / Math.Max(1, _frontWheelCount)
+                : (1f - brakeBias) / Math.Max(1, _rearWheelCount);
+            float brakeTorque = Brake * MaxBrakeForce * radius * brakeShare;
             bool isRear = !wheel.IsFront;
             float handbrakeTorque = isRear
-                ? Handbrake * MaxHandbrakeForce * radius / 2f
+                ? Handbrake * MaxHandbrakeForce * radius / Math.Max(1, _rearWheelCount)
                 : 0f;
             bool freeRolling = MathF.Abs(driveTorque) < 0.05f &&
                                MathF.Abs(brakeTorque) < 0.05f &&
@@ -311,9 +445,7 @@ namespace BeamMG.Simulation.Vehicle
                 wheel.SlipRatio = 0f;
                 wheel.WorldPosition = wheelCenter;
                 wheel.ContactNormal = Up;
-                wheel.WorldForward = wheel.IsFront
-                    ? RotateAroundAxis(Forward, Up, Steering * MaxSteerAngle)
-                    : Forward;
+                wheel.WorldForward = RotateAroundAxis(Forward, Up, wheel.SteerAngle);
                 return;
             }
 
@@ -322,7 +454,13 @@ namespace BeamMG.Simulation.Vehicle
             wheel.WorldPosition = wheelCenter;
             wheel.ContactNormal = normal;
 
-            float normalForce = springK * compression - damperC * Float3.Dot(anchor.Velocity, Up);
+            float bounceDamping = wheel.BounceDamping > 0f ? wheel.BounceDamping : damperC;
+            float reboundDamping = wheel.ReboundDamping > 0f
+                ? wheel.ReboundDamping
+                : bounceDamping;
+            float anchorVerticalSpeed = Float3.Dot(anchor.Velocity, Up);
+            float damping = anchorVerticalSpeed < 0f ? bounceDamping : reboundDamping;
+            float normalForce = springK * compression - damping * anchorVerticalSpeed;
             normalForce = Clamp(normalForce, 0f, MaxNormalForce);
 
             wheel.IsGrounded = true;
@@ -331,9 +469,7 @@ namespace BeamMG.Simulation.Vehicle
 
             World.AddForce(wheel.Anchor, normal * normalForce);
 
-            Float3 wheelForward = wheel.IsFront
-                ? RotateAroundAxis(Forward, normal, Steering * MaxSteerAngle)
-                : Forward;
+            Float3 wheelForward = RotateAroundAxis(Forward, normal, wheel.SteerAngle);
 
             wheelForward = wheelForward - normal * Float3.Dot(wheelForward, normal);
             if (wheelForward.SqrMagnitude < 1e-6f)
@@ -375,7 +511,7 @@ namespace BeamMG.Simulation.Vehicle
                 normalForce,
                 slipRatio,
                 slipAngle,
-                0f,
+                wheel.Camber,
                 1f);
             float longitudinalForce = tireForces.Longitudinal;
             float lateralForce = -tireForces.Lateral;
@@ -601,6 +737,12 @@ namespace BeamMG.Simulation.Vehicle
                 if (offset.SqrMagnitude < 1e-8f)
                     offset = new Float3(0f, -restLength, 0f);
 
+                const float degToRad = MathF.PI / 180f;
+                float camber = definitionWheel.CamberDeg * degToRad;
+                // Convention standard : carrossage négatif = haut penché vers
+                // le centre. Wheel.Camber positif = haut penché vers +Right.
+                float camberRight = definitionWheel.IsLeft ? -camber : camber;
+
                 wheels[i] = new Wheel(
                     definitionWheel.Anchor,
                     definitionWheel.IsFront,
@@ -610,7 +752,11 @@ namespace BeamMG.Simulation.Vehicle
                     RestLength = restLength,
                     SpringK = definitionWheel.Spring,
                     DamperC = definitionWheel.Damp,
+                    BounceDamping = definitionWheel.Bounce,
+                    ReboundDamping = definitionWheel.Rebound,
                     Radius = definitionWheel.Radius,
+                    Camber = camberRight,
+                    Toe = definitionWheel.ToeDeg * degToRad,
                     Offset = offset,
                 };
             }
@@ -619,7 +765,17 @@ namespace BeamMG.Simulation.Vehicle
             world.Substeps = 8;
             world.Iterations = 6;
 
-            return new SoftBodyVehicle(world, wheels, definition.Engine);
+            var vehicle = new SoftBodyVehicle(world, wheels, definition.Engine);
+            if (definition.AntiRollFront > 0f)
+                vehicle.AntiRollFront = definition.AntiRollFront;
+            if (definition.AntiRollRear > 0f)
+                vehicle.AntiRollRear = definition.AntiRollRear;
+            if (definition.BrakeBiasFront > 0f && definition.BrakeBiasFront < 1f)
+                vehicle.BrakeBiasFront = definition.BrakeBiasFront;
+            if (definition.AckermannFactor > 0f)
+                vehicle.AckermannFactor = definition.AckermannFactor;
+
+            return vehicle;
         }
 
         public static SoftBodyVehicle CreatePrototype(Float3 center)

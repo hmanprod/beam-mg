@@ -12,9 +12,11 @@ Input System 6.7) avec solveur soft-body XPBD : 200 nodes / 1 312 beams à
 qui roule, accélère, freine et tourne. Intégration locale de la Mistral
 (148 nodes, 783 beams, traction avant, modèle OBJ) : **boîte automatique
 5 rapports** avec embrayage auto, moteur à courbe de couple JBeam, 0–100 km/h
-en ~10 s, arrêt complet au frein. Modèle pneu **Pacejka compact** (forces
+en ~11 s, arrêt complet au frein. Modèle pneu **Pacejka compact** (forces
 pures + glissement combiné + sensibilité à la charge + carrossage + résistance
-au roulement), ABS et contrôle de traction simplifiés.
+au roulement), ABS et contrôle de traction simplifiés. Suspension à
+**amortissement compression/détente séparé, barre anti-roulis, carrossage/toe,
+Ackermann et répartition de freinage**.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, **Espace = frein
 à main**, **C = caméra libre autour de la voiture** (souris pour pivoter,
 défilement à deux doigts / molette pour zoomer, C à nouveau pour revenir),
@@ -26,7 +28,7 @@ piles de pneus et cônes via `SoftBodyCylinder`. Contacts avec friction de
 Coulomb et restitution. La simulation tourne en pas fixe 1/60 dans le
 contrôleur. Le HUD affiche **rapport, tr/min, embrayage**, ainsi que **FPS,
 temps de frame, temps physique et temps visuel**.
-47 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+51 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
 (déformation de caisse).

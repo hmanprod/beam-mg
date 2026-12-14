@@ -22,7 +22,15 @@ namespace BeamMG.Simulation.Vehicle
         public float RestLength;
         public float SpringK;
         public float DamperC;
+        public float BounceDamping;
+        public float ReboundDamping;
         public float Radius;
+
+        // Géométrie (radians) : carrossage positif = haut penché vers +Right,
+        // toe positif = pincement vers le centre du véhicule.
+        public float Camber;
+        public float Toe;
+        public float SteerAngle;
 
         // Géométrie et état visuel.
         public Float3 Offset;

@@ -221,6 +221,12 @@ inverses.
   (rampes, plateformes, cônes, piles de pneus), pas seulement le plan `y = 0`.
 - Le **visuel des roues** suit la suspension ; la **caisse** est skinnée sur les
   nodes soft-body (mesh combiné, 4 influences par vertex).
+- **Phase 2 (implémentée, clean-room VDrift)** : amortissement **compression
+  (`Bounce`) / détente (`Rebound`) séparés**, **barres anti-roulis** avant et
+  arrière (`F = k·(x_gauche − x_droite)`), **carrossage et toe statiques** par
+  roue (poussée de carrossage via le pneu), **Ackermann** (la roue intérieure
+  braque davantage), **biais de freinage** avant/arrière (`BrakeBiasFront`),
+  frein à main sur l'essieu arrière.
 - **Modèle pneu actuel** : `PacejkaTire` (clean-room, inspiré des principes
   VDrift `cartire2` sans copie de code) — Magic Formula séparée longitudinale
   et latérale, charge de référence = charge statique par roue, sensibilité à
@@ -302,7 +308,7 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 47/47 verts + 2 PlayMode |
+| Tests EditMode | 51/51 verts + 2 PlayMode |
 | Collisions statiques | boîtes et cylindres avec friction de Coulomb et restitution ; nodes sans collision ignorés |
 | Audio | `EngineSynth` temps réel : harmoniques d'ordre moteur, bruit filtré, rupteur, coupure de passage ; grincement de pneus procédural |
 
