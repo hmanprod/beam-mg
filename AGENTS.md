@@ -297,8 +297,11 @@ Détail, estimations et risques : `docs/ETUDE.md`.
 3,25 ms managé, Mistral 148 nodes / 783 beams, capture MCP 58 km/h 4/4,
 arrêt complet au frein, voiture bloquée net par un poteau). Le contrôleur
 simule en **pas fixe 1/60** et le spawn Mistral est à hauteur de repos.
-Aucun asset BeamNG n'est commité. Prochaine étape : différentiel/boîte,
-dégâts de suspension, réglage du ressenti.
+Le HUD mesure **FPS / frame / physique / visuel** : après broad-phase des
+colliders et passage à 6 sous-pas / 4 itérations, la Mistral tient **~60 FPS**
+en éditeur (physique **4,2–4,5 ms**, visuel **6,5 ms**). Aucun asset BeamNG
+n'est commité. Prochaine étape : différentiel/boîte, dégâts de suspension,
+optimisation du skinning.
 
 ## 13. Références
 

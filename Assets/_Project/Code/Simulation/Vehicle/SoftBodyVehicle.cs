@@ -65,8 +65,10 @@ namespace BeamMG.Simulation.Vehicle
         {
             World = world;
             Wheels = wheels;
-            World.Substeps = 8;
-            World.Iterations = 6;
+            // 6 sous-pas / 4 itérations : compromis stabilité / coût mesuré
+            // (le broad-phase des colliders fait déjà l'essentiel du gain).
+            World.Substeps = 6;
+            World.Iterations = 4;
             _totalMass = 0f;
             for (int i = 0; i < World.NodeCount; i++)
             {

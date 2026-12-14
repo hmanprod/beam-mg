@@ -16,7 +16,8 @@ sensibilité à la charge, ABS et contrôle de traction simplifiés.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, R = reset.
 Murs, rampes et barrières sont collisionnables via `SoftBodyBox` ; les poteaux,
 piles de pneus et cônes via `SoftBodyCylinder`. La simulation tourne en pas
-fixe 1/60 dans le contrôleur.
+fixe 1/60 dans le contrôleur. Le HUD affiche **FPS, temps de frame, temps
+physique et temps visuel** pour diagnostiquer les ralentissements.
 23 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral est skinné sur les nodes (déformation de caisse).

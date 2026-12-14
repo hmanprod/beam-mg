@@ -18,6 +18,10 @@ namespace BeamMG.Simulation.SoftBody
         private int _staticBoxCount;
         private StaticCylinder[] _staticCylinders = new StaticCylinder[16];
         private int _staticCylinderCount;
+        private bool[] _activeBoxes = new bool[16];
+        private bool[] _activeCylinders = new bool[16];
+        private Float3 _nodeBoundsMin;
+        private Float3 _nodeBoundsMax;
         private bool[] _wallContact = new bool[64];
         private Float3[] _wallNormal = new Float3[64];
         private int _nodeCount;
@@ -261,6 +265,7 @@ namespace BeamMG.Simulation.SoftBody
             float dt = deltaTime / substeps;
 
             Array.Clear(_grounded, 0, _nodeCount);
+            UpdateStaticContactCulling();
 
             for (int s = 0; s < substeps; s++)
             {
@@ -372,6 +377,77 @@ namespace BeamMG.Simulation.SoftBody
             }
         }
 
+        private void UpdateStaticContactCulling()
+        {
+            if (_nodeCount == 0)
+            {
+                Array.Clear(_activeBoxes, 0, _staticBoxCount);
+                Array.Clear(_activeCylinders, 0, _staticCylinderCount);
+                return;
+            }
+
+            _nodeBoundsMin = _nodes[0].Position;
+            _nodeBoundsMax = _nodes[0].Position;
+            float maxNodeRadius = _nodes[0].Radius;
+
+            for (int i = 1; i < _nodeCount; i++)
+            {
+                Float3 position = _nodes[i].Position;
+                _nodeBoundsMin = new Float3(
+                    MathF.Min(_nodeBoundsMin.X, position.X),
+                    MathF.Min(_nodeBoundsMin.Y, position.Y),
+                    MathF.Min(_nodeBoundsMin.Z, position.Z));
+                _nodeBoundsMax = new Float3(
+                    MathF.Max(_nodeBoundsMax.X, position.X),
+                    MathF.Max(_nodeBoundsMax.Y, position.Y),
+                    MathF.Max(_nodeBoundsMax.Z, position.Z));
+                maxNodeRadius = MathF.Max(maxNodeRadius, _nodes[i].Radius);
+            }
+
+            for (int i = 0; i < _staticBoxCount; i++)
+            {
+                ref StaticBox box = ref _staticBoxes[i];
+                float radius = box.HalfExtents.Magnitude + maxNodeRadius;
+                _activeBoxes[i] = OverlapsBounds(
+                    box.Center,
+                    radius,
+                    _nodeBoundsMin,
+                    _nodeBoundsMax);
+            }
+
+            for (int i = 0; i < _staticCylinderCount; i++)
+            {
+                ref StaticCylinder cylinder = ref _staticCylinders[i];
+                float radius = MathF.Sqrt(
+                    cylinder.Radius * cylinder.Radius +
+                    cylinder.HalfHeight * cylinder.HalfHeight) + maxNodeRadius;
+                _activeCylinders[i] = OverlapsBounds(
+                    cylinder.Center,
+                    radius,
+                    _nodeBoundsMin,
+                    _nodeBoundsMax);
+            }
+        }
+
+        private static bool OverlapsBounds(
+            Float3 center,
+            float radius,
+            Float3 boundsMin,
+            Float3 boundsMax)
+        {
+            float dx = MathF.Max(
+                0f,
+                MathF.Max(boundsMin.X - center.X, center.X - boundsMax.X));
+            float dy = MathF.Max(
+                0f,
+                MathF.Max(boundsMin.Y - center.Y, center.Y - boundsMax.Y));
+            float dz = MathF.Max(
+                0f,
+                MathF.Max(boundsMin.Z - center.Z, center.Z - boundsMax.Z));
+
+            return dx * dx + dy * dy + dz * dz <= radius * radius;
+        }
+
         private void SolveStaticBoxes()
         {
             if (_staticBoxCount == 0)
@@ -387,6 +463,9 @@ namespace BeamMG.Simulation.SoftBody
 
                 for (int b = 0; b < _staticBoxCount; b++)
                 {
+                    if (!_activeBoxes[b])
+                        continue;
+
                     ref StaticBox box = ref _staticBoxes[b];
 
                     Float3 offset = node.Position - box.Center;
@@ -463,6 +542,9 @@ namespace BeamMG.Simulation.SoftBody
 
                 for (int c = 0; c < _staticCylinderCount; c++)
                 {
+                    if (!_activeCylinders[c])
+                        continue;
+
                     ref StaticCylinder cylinder = ref _staticCylinders[c];
 
                     Float3 offset = node.Position - cylinder.Center;
@@ -708,6 +790,7 @@ namespace BeamMG.Simulation.SoftBody
 
             int size = Math.Max(required, _staticBoxes.Length * 2);
             Array.Resize(ref _staticBoxes, size);
+            Array.Resize(ref _activeBoxes, size);
         }
 
         private void EnsureStaticCylinderCapacity(int required)
@@ -717,6 +800,7 @@ namespace BeamMG.Simulation.SoftBody
 
             int size = Math.Max(required, _staticCylinders.Length * 2);
             Array.Resize(ref _staticCylinders, size);
+            Array.Resize(ref _activeCylinders, size);
         }
 
         private static float ClampValue(float value, float min, float max) =>

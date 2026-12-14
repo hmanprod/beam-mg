@@ -291,6 +291,9 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | C# managé, 12 sous-pas / 8 itérations | 23,5 ms/frame |
 | **Burst, 8 sous-pas / 6 itérations** | **1,76 ms/frame** |
 | Véhicule prototype | 75 nodes, 340 beams, 3,25 ms/frame (managé) |
+| Mistral, 6 sous-pas / 4 itérations + broad-phase | 148 nodes, 783 beams, 4,2–4,5 ms/frame (managé) |
+| Skinning du mesh Mistral | ~6,5 ms/frame |
+| FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
 | Tests EditMode | 23/23 verts + 2 PlayMode |

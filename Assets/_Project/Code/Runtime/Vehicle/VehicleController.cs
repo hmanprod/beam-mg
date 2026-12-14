@@ -42,6 +42,16 @@ namespace BeamMG.Runtime.Vehicle
         private Vector3 _spawnCenter;
         private float _accumulator;
 
+        private readonly System.Diagnostics.Stopwatch _stepTimer =
+            new System.Diagnostics.Stopwatch();
+        private float _smoothedFrameMs = 16.7f;
+        private float _smoothedPhysicsMs;
+        private float _smoothedVisualMs;
+        private float _fps;
+        private float _hudRefreshTimer;
+        private string _fpsText = "FPS : --";
+        private string _profilingText = "Physique : -- · Visuel : --";
+
         public void Initialize(SoftBodyVehicle vehicle, Vector3 spawnPosition)
         {
             Vehicle = vehicle;
@@ -66,7 +76,12 @@ namespace BeamMG.Runtime.Vehicle
 
         private void Update()
         {
-            if (Vehicle == null || !AutoSimulate)
+            if (Vehicle == null)
+                return;
+
+            UpdateFrameStats(Time.unscaledDeltaTime);
+
+            if (!AutoSimulate)
                 return;
 
             ReadInput();
@@ -81,16 +96,54 @@ namespace BeamMG.Runtime.Vehicle
 
             int steps = 0;
             float step = Mathf.Max(1e-4f, SimulationStep);
+
+            _stepTimer.Restart();
             while (_accumulator >= step && steps < MaxStepsPerFrame)
             {
                 Vehicle.Step(step);
                 _accumulator -= step;
                 steps++;
             }
+            _stepTimer.Stop();
 
             if (steps > 0)
+            {
+                _smoothedPhysicsMs = Smooth(
+                    _smoothedPhysicsMs,
+                    (float)_stepTimer.Elapsed.TotalMilliseconds);
+
+                _stepTimer.Restart();
                 UpdateVisuals();
+                _stepTimer.Stop();
+
+                _smoothedVisualMs = Smooth(
+                    _smoothedVisualMs,
+                    (float)_stepTimer.Elapsed.TotalMilliseconds);
+            }
         }
+
+        private void UpdateFrameStats(float unscaledDeltaTime)
+        {
+            if (unscaledDeltaTime <= 0f)
+                return;
+
+            _smoothedFrameMs = Smooth(
+                _smoothedFrameMs,
+                unscaledDeltaTime * 1000f);
+
+            _hudRefreshTimer += unscaledDeltaTime;
+            if (_hudRefreshTimer < 0.25f)
+                return;
+
+            _hudRefreshTimer = 0f;
+            _fps = 1000f / Mathf.Max(0.01f, _smoothedFrameMs);
+            _fpsText = $"FPS : {_fps:0} · frame {_smoothedFrameMs:0.0} ms";
+            _profilingText =
+                $"Physique : {_smoothedPhysicsMs:0.00} ms · Visuel : {_smoothedVisualMs:0.00} ms";
+        }
+
+        private static float Smooth(float current, float target) =>
+            current <= 0f ? target : Mathf.Lerp(current, target, 0.12f);
 
         /// <summary>Avance la simulation d'un pas fixe (tests/scénarios).</summary>
         public void SimulateStep(float deltaTime)
@@ -389,12 +442,23 @@ namespace BeamMG.Runtime.Vehicle
             }
 
             float speedKmh = Mathf.Abs(Vehicle.Speed) * 3.6f;
-            GUI.Box(new Rect(12f, 12f, 260f, 116f), "beam-mg — prototype");
-            GUI.Label(new Rect(24f, 38f, 240f, 20f), $"Vitesse : {speedKmh:0} km/h");
-            GUI.Label(new Rect(24f, 58f, 240f, 20f), $"Roues au sol : {grounded}/4");
-            GUI.Label(new Rect(24f, 78f, 240f, 20f),
+            GUI.Box(new Rect(12f, 12f, 300f, 158f), "beam-mg — prototype");
+            GUI.Label(new Rect(24f, 38f, 276f, 20f), $"Vitesse : {speedKmh:0} km/h");
+            GUI.Label(new Rect(24f, 58f, 276f, 20f), $"Roues au sol : {grounded}/4");
+            GUI.Label(new Rect(24f, 78f, 276f, 20f),
                 $"Gaz {Vehicle.Throttle:0.0} · Frein {Vehicle.Brake:0.0} · Direction {Vehicle.Steering:0.0}");
-            GUI.Label(new Rect(24f, 98f, 240f, 20f), "WASD / manette · R = reset");
+
+            Color previousColor = GUI.color;
+            GUI.color = _fps >= 55f
+                ? new Color(0.75f, 1f, 0.75f)
+                : _fps >= 40f
+                    ? new Color(1f, 0.9f, 0.45f)
+                    : new Color(1f, 0.55f, 0.45f);
+            GUI.Label(new Rect(24f, 98f, 276f, 20f), _fpsText);
+            GUI.color = previousColor;
+
+            GUI.Label(new Rect(24f, 118f, 276f, 20f), _profilingText);
+            GUI.Label(new Rect(24f, 138f, 276f, 20f), "WASD / manette · R = reset");
         }
     }
 }
