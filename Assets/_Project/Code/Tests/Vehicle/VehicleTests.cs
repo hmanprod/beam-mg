@@ -235,6 +235,57 @@ namespace BeamMG.Tests.Vehicle
         }
 
         [Test]
+        public void Vehicle_WheelsSampleStaticCylinderSupport()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            vehicle.World.AddStaticCylinder(
+                new Float3(0f, 0.5f, 0f),
+                4f,
+                1f,
+                new Float3(0f, 1f, 0f));
+
+            for (int i = 0; i < 180; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(AllFinite(vehicle), Is.True);
+
+            for (int i = 0; i < vehicle.Wheels.Length; i++)
+            {
+                Wheel wheel = vehicle.Wheels[i];
+                Assert.That(wheel.IsGrounded, Is.True,
+                    $"roue {i} non posée sur le cylindre");
+                Assert.That(wheel.WorldPosition.Y, Is.GreaterThan(0.6f),
+                    $"roue {i} reste au niveau du sol");
+            }
+
+            Assert.That(vehicle.Center.Y, Is.GreaterThan(0.8f));
+        }
+
+        [Test]
+        public void Vehicle_IsBlockedByCylinder()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            vehicle.World.AddStaticCylinder(
+                new Float3(0f, 1.5f, 6f),
+                0.6f,
+                3f,
+                new Float3(0f, 1f, 0f));
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Throttle = 0.8f;
+            for (int i = 0; i < 240; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(AllFinite(vehicle), Is.True);
+            Assert.That(vehicle.Center.Z, Is.LessThan(6f),
+                "le véhicule a traversé le poteau");
+        }
+
+        [Test]
         [Explicit("Benchmark de performance — exécution manuelle")]
         public void Benchmark_Vehicle_Managed()
         {

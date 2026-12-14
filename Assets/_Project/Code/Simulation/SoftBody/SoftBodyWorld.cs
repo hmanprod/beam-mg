@@ -16,6 +16,8 @@ namespace BeamMG.Simulation.SoftBody
         private Float3[] _forces = new Float3[64];
         private StaticBox[] _staticBoxes = new StaticBox[16];
         private int _staticBoxCount;
+        private StaticCylinder[] _staticCylinders = new StaticCylinder[16];
+        private int _staticCylinderCount;
         private bool[] _wallContact = new bool[64];
         private Float3[] _wallNormal = new Float3[64];
         private int _nodeCount;
@@ -79,6 +81,40 @@ namespace BeamMG.Simulation.SoftBody
             return _staticBoxCount++;
         }
 
+        public int AddStaticCylinder(
+            Float3 center,
+            float radius,
+            float height,
+            Float3 axis,
+            float friction = 0.6f,
+            float restitution = 0f)
+        {
+            EnsureStaticCylinderCapacity(_staticCylinderCount + 1);
+
+            Float3 unitAxis = axis.SqrMagnitude > 1e-8f
+                ? axis.Normalized
+                : new Float3(0f, 1f, 0f);
+            Float3 helper = MathF.Abs(Float3.Dot(unitAxis, Float3.Up)) > 0.9f
+                ? new Float3(1f, 0f, 0f)
+                : Float3.Up;
+            Float3 axisX = Float3.Cross(helper, unitAxis).Normalized;
+            Float3 axisZ = Float3.Cross(unitAxis, axisX).Normalized;
+
+            _staticCylinders[_staticCylinderCount] = new StaticCylinder
+            {
+                Center = center,
+                Axis = unitAxis,
+                AxisX = axisX,
+                AxisZ = axisZ,
+                Radius = MathF.Max(0f, radius),
+                HalfHeight = MathF.Max(0f, height) * 0.5f,
+                Friction = Clamp01(friction),
+                Restitution = Clamp01(restitution),
+            };
+
+            return _staticCylinderCount++;
+        }
+
         public void ResetVelocities()
         {
             for (int i = 0; i < _nodeCount; i++)
@@ -122,6 +158,30 @@ namespace BeamMG.Simulation.SoftBody
                 {
                     supportPoint = top;
                     normal = box.AxisY;
+                }
+            }
+
+            for (int i = 0; i < _staticCylinderCount; i++)
+            {
+                ref StaticCylinder cylinder = ref _staticCylinders[i];
+
+                // Seuls les cylindres verticaux servent de surface de roulement
+                // (cônes, piles de pneus). Les poteaux restent des obstacles.
+                if (MathF.Abs(cylinder.Axis.Y) < 0.9f)
+                    continue;
+
+                Float3 delta = position - cylinder.Center;
+                float dx = delta.X;
+                float dz = delta.Z;
+                if (dx * dx + dz * dz > cylinder.Radius * cylinder.Radius)
+                    continue;
+
+                float topY = cylinder.Center.Y +
+                             cylinder.HalfHeight * MathF.Sign(cylinder.Axis.Y);
+                if (topY <= position.Y + 0.4f && topY > supportPoint.Y + 1e-4f)
+                {
+                    supportPoint = new Float3(position.X, topY, position.Z);
+                    normal = new Float3(0f, 1f, 0f);
                 }
             }
 
@@ -216,6 +276,7 @@ namespace BeamMG.Simulation.SoftBody
                     SolveDistanceConstraints(dt);
                     SolveGroundContacts();
                     SolveStaticBoxes();
+                    SolveStaticCylinders();
                 }
 
                 FinalizeVelocities(dt);
@@ -377,6 +438,97 @@ namespace BeamMG.Simulation.SoftBody
                         {
                             normal = box.AxisZ * (lz >= 0f ? 1f : -1f);
                             penetration = dz + radius;
+                        }
+                    }
+
+                    node.Position += normal * penetration;
+                    _wallContact[i] = true;
+                    _wallNormal[i] = normal;
+                }
+            }
+        }
+
+        private void SolveStaticCylinders()
+        {
+            if (_staticCylinderCount == 0)
+                return;
+
+            for (int i = 0; i < _nodeCount; i++)
+            {
+                ref SoftBodyNode node = ref _nodes[i];
+                if (node.IsStatic)
+                    continue;
+
+                float nodeRadius = node.Radius;
+
+                for (int c = 0; c < _staticCylinderCount; c++)
+                {
+                    ref StaticCylinder cylinder = ref _staticCylinders[c];
+
+                    Float3 offset = node.Position - cylinder.Center;
+                    float axial = Float3.Dot(offset, cylinder.Axis);
+                    Float3 radial = offset - cylinder.Axis * axial;
+                    float radialLength = radial.Magnitude;
+
+                    Float3 radialDirection;
+                    if (radialLength > 1e-6f)
+                        radialDirection = radial / radialLength;
+                    else
+                        radialDirection = cylinder.AxisX;
+
+                    Float3 normal;
+                    float penetration;
+
+                    bool inside = radialLength <= cylinder.Radius &&
+                                  MathF.Abs(axial) <= cylinder.HalfHeight;
+
+                    if (inside)
+                    {
+                        // Node dans le cylindre : sortir par la face la plus proche.
+                        float radialPenetration = cylinder.Radius - radialLength;
+                        float axialPenetration =
+                            cylinder.HalfHeight - MathF.Abs(axial);
+
+                        if (radialPenetration <= axialPenetration)
+                        {
+                            normal = radialDirection;
+                            penetration = radialPenetration + nodeRadius;
+                        }
+                        else
+                        {
+                            normal = cylinder.Axis * (axial >= 0f ? 1f : -1f);
+                            penetration = axialPenetration + nodeRadius;
+                        }
+                    }
+                    else
+                    {
+                        float clampedAxial = ClampValue(
+                            axial,
+                            -cylinder.HalfHeight,
+                            cylinder.HalfHeight);
+                        float clampedRadial = MathF.Min(
+                            radialLength,
+                            cylinder.Radius);
+
+                        Float3 closest = cylinder.Center
+                            + cylinder.Axis * clampedAxial
+                            + radialDirection * clampedRadial;
+
+                        Float3 delta = node.Position - closest;
+                        float distanceSq = delta.SqrMagnitude;
+                        if (distanceSq > nodeRadius * nodeRadius)
+                            continue;
+
+                        if (distanceSq > 1e-8f)
+                        {
+                            float distance = MathF.Sqrt(distanceSq);
+                            normal = delta / distance;
+                            penetration = nodeRadius - distance;
+                        }
+                        else
+                        {
+                            normal = radialDirection;
+                            penetration = nodeRadius;
                         }
                     }
 
@@ -556,6 +708,15 @@ namespace BeamMG.Simulation.SoftBody
 
             int size = Math.Max(required, _staticBoxes.Length * 2);
             Array.Resize(ref _staticBoxes, size);
+        }
+
+        private void EnsureStaticCylinderCapacity(int required)
+        {
+            if (required <= _staticCylinders.Length)
+                return;
+
+            int size = Math.Max(required, _staticCylinders.Length * 2);
+            Array.Resize(ref _staticCylinders, size);
         }
 
         private static float ClampValue(float value, float min, float max) =>

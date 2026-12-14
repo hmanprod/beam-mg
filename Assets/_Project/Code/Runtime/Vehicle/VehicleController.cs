@@ -19,6 +19,8 @@ namespace BeamMG.Runtime.Vehicle
         public Transform[] WheelVisuals { get; private set; }
 
         public Vector3 SpawnPosition = new Vector3(0f, 2f, -250f);
+        public float SimulationStep = 1f / 60f;
+        public int MaxStepsPerFrame = 4;
         public float MaxDeltaTime = 1f / 30f;
         public bool InputEnabled = true;
         public bool AutoSimulate = true;
@@ -38,6 +40,7 @@ namespace BeamMG.Runtime.Vehicle
         private Vector3 _modelLocalPosition;
         private Vector3 _initialCenter;
         private Vector3 _spawnCenter;
+        private float _accumulator;
 
         public void Initialize(SoftBodyVehicle vehicle, Vector3 spawnPosition)
         {
@@ -55,7 +58,7 @@ namespace BeamMG.Runtime.Vehicle
 
             _initialCenter = ToVector3(Vehicle.Center);
             _spawnCenter = spawnPosition;
-            RegisterStaticBoxes();
+            RegisterStaticColliders();
             TryLoadMistralModel();
 
             UpdateVisuals();
@@ -72,8 +75,21 @@ namespace BeamMG.Runtime.Vehicle
             if (dt <= 0f)
                 return;
 
-            Vehicle.Step(dt);
-            UpdateVisuals();
+            _accumulator = Mathf.Min(
+                _accumulator + dt,
+                SimulationStep * Mathf.Max(1, MaxStepsPerFrame));
+
+            int steps = 0;
+            float step = Mathf.Max(1e-4f, SimulationStep);
+            while (_accumulator >= step && steps < MaxStepsPerFrame)
+            {
+                Vehicle.Step(step);
+                _accumulator -= step;
+                steps++;
+            }
+
+            if (steps > 0)
+                UpdateVisuals();
         }
 
         /// <summary>Avance la simulation d'un pas fixe (tests/scénarios).</summary>
@@ -148,6 +164,7 @@ namespace BeamMG.Runtime.Vehicle
                 return;
 
             Vehicle.Reset(ToFloat3(SpawnPosition));
+            _accumulator = 0f;
             UpdateVisuals();
         }
 
@@ -210,11 +227,15 @@ namespace BeamMG.Runtime.Vehicle
                 _meshSkinner.Apply();
         }
 
-        private void RegisterStaticBoxes()
+        private void RegisterStaticColliders()
         {
             SoftBodyBox[] boxes = Object.FindObjectsByType<SoftBodyBox>();
             for (int i = 0; i < boxes.Length; i++)
                 boxes[i].Register(Vehicle.World);
+
+            SoftBodyCylinder[] cylinders = Object.FindObjectsByType<SoftBodyCylinder>();
+            for (int i = 0; i < cylinders.Length; i++)
+                cylinders[i].Register(Vehicle.World);
         }
 
         private void TryLoadMistralModel()

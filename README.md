@@ -14,8 +14,10 @@ qui roule, accélère, freine et tourne. Intégration locale de la Mistral
 6 s** et arrêt complet au frein. Modèle pneu avec courbe pic/glissement,
 sensibilité à la charge, ABS et contrôle de traction simplifiés.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, R = reset.
-Murs, rampes et barrières sont collisionnables via `SoftBodyBox`.
-18 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+Murs, rampes et barrières sont collisionnables via `SoftBodyBox` ; les poteaux,
+piles de pneus et cônes via `SoftBodyCylinder`. La simulation tourne en pas
+fixe 1/60 dans le contrôleur.
+23 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral est skinné sur les nodes (déformation de caisse).
 MCP officiel Unity CLI connecté à OpenCode (`capture_game_view`,

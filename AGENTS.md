@@ -234,7 +234,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 - Tests PlayMode : scène `TestMap` + scénario `VehicleScenarioRunner`
   (accélération, captures PNG, rapport JSON).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (18 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (23 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -290,13 +290,15 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 
 Détail, estimations et risques : `docs/ETUDE.md`.
 
-État au 2026-12-12 : spike solveur, véhicule prototype, scène de test,
-**Mistral local**, **skinning mesh**, **modèle pneu pic/glissement + ABS/TC**
-et **MCP Unity CLI** validés (18 tests EditMode + 2 PlayMode ; châssis 200
-nodes à **1,76 ms Burst**, véhicule 75 nodes à 3,25 ms managé, Mistral 148
-nodes / 783 beams, capture MCP 58 km/h 4/4 puis arrêt complet au frein).
-Aucun asset BeamNG n'est commité. Prochaine étape : collisions cylindriques,
-réglage du ressenti, différentiel.
+État au 2026-12-14 : spike solveur, véhicule prototype, scène de test,
+**Mistral local**, **skinning mesh**, **modèle pneu pic/glissement + ABS/TC**,
+**collisions cylindriques** et **MCP Unity CLI** validés (23 tests EditMode +
+2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**, véhicule 75 nodes à
+3,25 ms managé, Mistral 148 nodes / 783 beams, capture MCP 58 km/h 4/4,
+arrêt complet au frein, voiture bloquée net par un poteau). Le contrôleur
+simule en **pas fixe 1/60** et le spawn Mistral est à hauteur de repos.
+Aucun asset BeamNG n'est commité. Prochaine étape : différentiel/boîte,
+dégâts de suspension, réglage du ressenti.
 
 ## 13. Références
 

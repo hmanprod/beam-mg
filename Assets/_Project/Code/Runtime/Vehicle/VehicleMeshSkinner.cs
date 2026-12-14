@@ -13,7 +13,7 @@ namespace BeamMG.Runtime.Vehicle
     /// </summary>
     public sealed class VehicleMeshSkinner : MonoBehaviour
     {
-        public SoftBodyWorld World;
+        [System.NonSerialized] public SoftBodyWorld World;
         public int MaxInfluences = 4;
         public int NormalUpdateEvery = 8;
         public bool IsInitialized { get; private set; }

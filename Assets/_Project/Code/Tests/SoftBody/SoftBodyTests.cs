@@ -326,5 +326,84 @@ namespace BeamMG.Tests.SoftBody
             Assert.That(result.Position.X, Is.LessThan(-0.55f), "le node a traversé le mur");
             Assert.That(MathF.Abs(result.Velocity.X), Is.LessThan(1f), "le mur ne freine pas");
         }
+
+        [Test]
+        public void Cylinder_StopsFallingNode()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = new Float3(0f, -9.81f, 0f),
+                Substeps = 4,
+                Iterations = 8,
+                GroundHeight = -10f,
+            };
+
+            world.AddStaticCylinder(
+                new Float3(0f, 1f, 0f),
+                0.5f,
+                2f,
+                new Float3(0f, 1f, 0f));
+
+            int node = world.AddNode(new Float3(0f, 3f, 0f), 1f, 0.1f);
+
+            for (int i = 0; i < 180; i++)
+                world.Step(1f / 60f);
+
+            SoftBodyNode result = world.Nodes[node];
+            Assert.That(result.Position.IsFinite, Is.True);
+            Assert.That(result.Position.Y, Is.GreaterThan(1.9f),
+                "le node a traversé le cylindre");
+        }
+
+        [Test]
+        public void Cylinder_BlocksHorizontalNode()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 8,
+                GroundHeight = -10f,
+            };
+
+            world.AddStaticCylinder(
+                new Float3(0f, 0.5f, 0f),
+                0.5f,
+                2f,
+                new Float3(0f, 1f, 0f));
+
+            int node = world.AddNode(new Float3(-2f, 0.5f, 0f), 1f, 0.1f);
+            world.NodeAt(node).Velocity = new Float3(5f, 0f, 0f);
+
+            for (int i = 0; i < 60; i++)
+                world.Step(1f / 60f);
+
+            SoftBodyNode result = world.Nodes[node];
+            Assert.That(result.Position.X, Is.LessThan(-0.55f),
+                "le node a traversé le cylindre");
+            Assert.That(MathF.Abs(result.Velocity.X), Is.LessThan(1f),
+                "le cylindre ne freine pas");
+        }
+
+        [Test]
+        public void Cylinder_LowPropSupportsWheelSample()
+        {
+            var world = new SoftBodyWorld { GroundHeight = -10f };
+
+            world.AddStaticCylinder(
+                new Float3(0f, 0.4f, 0f),
+                0.55f,
+                0.8f,
+                new Float3(0f, 1f, 0f));
+
+            world.TrySampleSupport(
+                new Float3(0.2f, 1.2f, 0f),
+                out Float3 supportPoint,
+                out Float3 normal);
+
+            Assert.That(supportPoint.Y, Is.EqualTo(0.8f).Within(0.01f),
+                "la roue ne détecte pas le dessus du prop");
+            Assert.That(normal.Y, Is.GreaterThan(0.9f));
+        }
     }
 }

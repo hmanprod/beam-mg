@@ -130,9 +130,9 @@ namespace BeamMG.Runtime.TestMap
             CreateRamp(lab.transform, "Ramp_35", center + new Vector3(18f, 1.9f, 54f), 35f);
 
             CreateCylinder(lab.transform, "Pole_A", center + new Vector3(-24f, 2.5f, -38f),
-                new Vector3(0.45f, 2.5f, 0.45f), _concrete);
+                new Vector3(0.45f, 2.5f, 0.45f), _concrete, collide: true);
             CreateCylinder(lab.transform, "Pole_B", center + new Vector3(24f, 2.5f, -38f),
-                new Vector3(0.45f, 2.5f, 0.45f), _concrete);
+                new Vector3(0.45f, 2.5f, 0.45f), _concrete, collide: true);
 
             CreateBox(lab.transform, "DropPlatform", center + new Vector3(0f, 1.5f, 70f),
                 new Vector3(10f, 3f, 8f), Quaternion.identity, _concrete, collide: true);
@@ -162,7 +162,7 @@ namespace BeamMG.Runtime.TestMap
                 float z = -220f + i * 50f;
 
                 CreateCylinder(props.transform, $"Tires_L_{i}", new Vector3(-7.5f, 0.4f, z),
-                    new Vector3(1.1f, 0.4f, 1.1f), _rubber);
+                    new Vector3(1.1f, 0.4f, 1.1f), _rubber, collide: true);
                 CreateBox(props.transform, $"Barrier_R_{i}", new Vector3(7.5f, 0.5f, z),
                     new Vector3(0.6f, 1f, 4f), Quaternion.identity, _white, collide: true);
             }
@@ -173,18 +173,23 @@ namespace BeamMG.Runtime.TestMap
                 float x = 250f + Mathf.Cos(angle * Mathf.Deg2Rad) * 35f;
                 float z = Mathf.Sin(angle * Mathf.Deg2Rad) * 35f;
                 CreateCylinder(props.transform, $"YardCone_{i}", new Vector3(x, 0.35f, z),
-                    new Vector3(0.5f, 0.35f, 0.5f), _white);
+                    new Vector3(0.5f, 0.35f, 0.5f), _white, collide: true);
             }
         }
 
         private VehicleController CreateVehicle()
         {
-            Vector3 spawn = new Vector3(0f, 2f, -250f);
+            VehicleDefinition definition = VehicleDefinitionLoader.LoadFromStreamingAssets("BeamNG/mistral.json");
+
+            // La Mistral locale est basse (centre ~0,59 m) : spawner à 2 m la
+            // faisait atterrir en crabe. Le prototype garde sa hauteur d'origine.
+            Vector3 spawn = definition != null
+                ? new Vector3(0f, 0.75f, -250f)
+                : new Vector3(0f, 2f, -250f);
 
             var vehicleGo = new GameObject("Vehicle");
             var controller = vehicleGo.AddComponent<VehicleController>();
 
-            VehicleDefinition definition = VehicleDefinitionLoader.LoadFromStreamingAssets("BeamNG/mistral.json");
             SoftBodyVehicle vehicle = definition != null
                 ? SoftBodyVehicle.CreateFromDefinition(definition, new Float3(spawn.x, spawn.y, spawn.z))
                 : SoftBodyVehicle.CreatePrototype(new Float3(spawn.x, spawn.y, spawn.z));
@@ -256,7 +261,8 @@ namespace BeamMG.Runtime.TestMap
             string name,
             Vector3 position,
             Vector3 scale,
-            Material material)
+            Material material,
+            bool collide = false)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = name;
@@ -265,6 +271,15 @@ namespace BeamMG.Runtime.TestMap
             go.transform.localScale = scale;
             go.GetComponent<MeshRenderer>().sharedMaterial = material;
             Destroy(go.GetComponent<Collider>());
+
+            if (collide)
+            {
+                var softBodyCylinder = go.AddComponent<SoftBodyCylinder>();
+                softBodyCylinder.Radius = Mathf.Abs(scale.x) * 0.5f;
+                softBodyCylinder.Height = Mathf.Abs(scale.y) * 2f;
+                softBodyCylinder.Friction = 0.6f;
+            }
+
             return go;
         }
 

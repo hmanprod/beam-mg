@@ -293,8 +293,8 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | Véhicule prototype | 75 nodes, 340 beams, 3,25 ms/frame (managé) |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 19/19 verts + 1 PlayMode |
-| Collisions statiques | murs, rampes et barrières via `SoftBodyBox` |
+| Tests EditMode | 23/23 verts + 2 PlayMode |
+| Collisions statiques | murs, rampes, barrières (`SoftBodyBox`) et poteaux/pneus/cônes (`SoftBodyCylinder`) |
 
 Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),
 `Assets/_Project/Code/Burst/SoftBody/` (job Burst), tests dans
@@ -585,8 +585,10 @@ bâtiments, trottoirs, ponts et exporte heightmap/GeoJSON. Voir
 **Implémentation** : le greybox est généré par `TestMapBootstrap` dans la scène
 `Assets/_Project/Scenes/TestMap.unity` (menu `beam-mg/Build Test Map Scene`).
 Le véhicule se conduit à la manette ou au clavier (WASD, R = reset), avec caméra
-de poursuite et HUD. Les props sont visuels : le solveur ne gère encore que le
-sol plan, pas les collisions avec les murs.
+de poursuite et HUD. Les murs, rampes et barrières sont des boîtes statiques
+(`SoftBodyBox`) ; les poteaux, piles de pneus et cônes sont des cylindres
+statiques (`SoftBodyCylinder`) que la caisse ne traverse pas. Les roues peuvent
+rouler sur les cylindres bas (cônes, pneus) via l'échantillonnage de support.
 
 ---
 
