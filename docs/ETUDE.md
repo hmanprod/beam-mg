@@ -242,10 +242,14 @@ inverses.
 
 ### 2.2.5 Groupe motopropulseur
 
-- Courbe de couple moteur (asset), régime, limiteur.
-- Embrayage simplifié, boîte automatique/séquentielle 5–6 rapports.
-- Différentiel ouvert ou autobloquant simple.
-- Transmission des forces aux roues motrices, puis au châssis via les beams.
+- **Implémenté (automatique)** : moteur à courbe de couple JBeam (couple,
+  ralenti 800, limiteur 6700, inertie 0.08, friction 12, frein moteur 33),
+  embrayage automatique (lancement, patinage, verrouillage), boîte automatique
+  5 rapports + finale 3.89 avec coupure et synchronisation de régime, frein
+  moteur, couple aux roues motrices. `Simulation/Vehicle/Powertrain.cs`.
+- **À venir** : différentiel ouvert/LSD, mode manuel (levier séquentiel,
+  embrayage `C`), marche arrière, boîte 6 rapports, couple de réaction moteur
+  sur le châssis.
 - Freins : couple de freinage par roue, ABS optionnel.
 
 ### 2.2.6 Aérodynamique
@@ -296,9 +300,9 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 30/30 verts + 2 PlayMode |
+| Tests EditMode | 40/40 verts + 2 PlayMode |
 | Collisions statiques | boîtes et cylindres avec friction de Coulomb et restitution ; nodes sans collision ignorés |
-| Audio | procédural : boucle moteur + grincement de pneus (pas d'asset externe) |
+| Audio | `EngineSynth` temps réel : harmoniques d'ordre moteur, bruit filtré, rupteur, coupure de passage ; grincement de pneus procédural |
 
 Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),
 `Assets/_Project/Code/Burst/SoftBody/` (job Burst), tests dans
@@ -323,10 +327,13 @@ tourne. Reste la map de test, le rendu et le réglage du ressenti. Pour 400 node
 
 ## 2.4 Audio
 
-- **Implémenté (procédural, prototype)** : boucle moteur synthétisée (pitch et
-  volume selon vitesse/gaz) + grincement de pneus (bruit + tonalité aiguë
-  pilotés par le slip et le frein à main). Aucun asset externe.
-- **À venir** : boucle multicouche par plage de régime, bruit de roulage séparé,
+- **Implémenté (procédural, prototype)** : `EngineSynth` en synthèse temps réel
+  sur le thread audio via `OnAudioFilterRead`. Fréquence de tir
+  `RPM/60 × cylindres/2`, harmoniques d'ordre moteur, bruit filtré, charge,
+  limiteur (stroboscope 11 Hz), coupure et synchronisation aux passages de
+  rapport, embrayage qui patine, sifflement de boîte discret. Piloté par
+  `Powertrain`. Grincement de pneus séparé (slip + frein à main).
+- **À venir** : démarreur, coupure moteur, afterfire, bruit de roulage séparé,
   impacts échantillonnés, ambiance (ville, vent, circulation).
 - FMOD si le nombre d'événements dépasse ce que l'audio Unity gère proprement.
 

@@ -1,83 +1,86 @@
 using System;
+using BeamMG.Simulation.Audio;
 using BeamMG.Simulation.Vehicle;
 using UnityEngine;
 
 namespace BeamMG.Runtime.Vehicle
 {
     /// <summary>
-    /// Audio procédural du véhicule : boucle moteur (tonalité fonction de la
-    /// vitesse et du gaz) et grincement de pneus (bruit + tonalité aiguë quand
-    /// une roue glisse ou que le frein à main bloque l'arrière).
-    /// Aucun asset audio externe : les clips sont synthétisés au démarrage.
+    /// Audio du véhicule : moteur en synthèse temps réel (EngineSynth sur un
+    /// GameObject enfant dédié) piloté par la chaîne cinématique, et
+    /// grincement de pneus procédural déclenché par le slip / frein à main.
+    /// Aucun asset audio externe.
     /// </summary>
     public sealed class VehicleAudio : MonoBehaviour
     {
         public SoftBodyVehicle Vehicle;
-        public AudioSource EngineSource;
         public AudioSource ScreechSource;
-        public float MaxEngineVolume = 0.32f;
+        public EngineAudioOutput EngineOutput;
         public float MaxScreechVolume = 0.45f;
 
-        private float _engineVolume;
         private float _screechVolume;
 
         public void Initialize(SoftBodyVehicle vehicle)
         {
             Vehicle = vehicle;
 
-            if (EngineSource == null)
-                EngineSource = gameObject.AddComponent<AudioSource>();
             if (ScreechSource == null)
                 ScreechSource = gameObject.AddComponent<AudioSource>();
 
-            ConfigureSource(EngineSource, CreateEngineClip());
-            ConfigureSource(ScreechSource, CreateScreechClip());
-
-            _engineVolume = 0f;
-            _screechVolume = 0f;
-            EngineSource.volume = 0f;
+            ScreechSource.clip = CreateScreechClip();
+            ScreechSource.loop = true;
+            ScreechSource.playOnAwake = false;
+            ScreechSource.spatialBlend = 0f;
+            ScreechSource.dopplerLevel = 0f;
             ScreechSource.volume = 0f;
+            ScreechSource.pitch = 1f;
+
+            if (EngineOutput == null)
+            {
+                var engineGo = new GameObject("EngineAudio");
+                engineGo.transform.SetParent(transform, false);
+                engineGo.AddComponent<AudioSource>();
+                EngineOutput = engineGo.AddComponent<EngineAudioOutput>();
+            }
+
+            int sampleRate = AudioSettings.outputSampleRate > 0
+                ? AudioSettings.outputSampleRate
+                : 48000;
+            EngineOutput.Initialize(
+                sampleRate,
+                vehicle.Powertrain.CylinderCount,
+                vehicle.Powertrain.IdleRpm);
+
+            _screechVolume = 0f;
 
             if (Application.isPlaying)
-            {
-                EngineSource.Play();
                 ScreechSource.Play();
-            }
-        }
-
-        private static void ConfigureSource(AudioSource source, AudioClip clip)
-        {
-            source.clip = clip;
-            source.loop = true;
-            source.playOnAwake = false;
-            source.spatialBlend = 0f;
-            source.dopplerLevel = 0f;
-            source.volume = 0f;
-            source.pitch = 1f;
         }
 
         private void Update()
         {
-            if (Vehicle == null || EngineSource == null || ScreechSource == null)
+            if (Vehicle == null || ScreechSource == null || EngineOutput == null)
                 return;
 
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            Powertrain powertrain = Vehicle.Powertrain;
+
             float speed = Mathf.Abs(Vehicle.Speed);
-            float speed01 = Mathf.Clamp01(speed / 42f);
-            float throttle = Mathf.Clamp01(Vehicle.Throttle);
+            EngineAudioParams parameters = new EngineAudioParams
+            {
+                Rpm = powertrain.Rpm,
+                Throttle = powertrain.EffectiveThrottle,
+                Load = powertrain.Load,
+                ClutchSlip = powertrain.ClutchSlip,
+                RevLimiter = powertrain.RevLimiterActive ? 1f : 0f,
+                ShiftCut = powertrain.ShiftCut,
+                GearWhineHz = powertrain.GearWhineHz,
+                GearWhineAmount = 0.006f * Mathf.Clamp01(speed / 40f) *
+                                  (powertrain.Gear >= 1 ? 1f : 0.5f),
+            };
+            EngineOutput.SetParams(in parameters);
 
-            float engineTarget =
-                Mathf.Lerp(0.35f, 1f, speed01) * (0.55f + 0.45f * throttle);
-            _engineVolume = Mathf.Lerp(
-                _engineVolume,
-                engineTarget,
-                1f - Mathf.Exp(-6f * dt));
-            EngineSource.volume = _engineVolume * MaxEngineVolume;
-            EngineSource.pitch = Mathf.Clamp(
-                0.72f + speed01 * 1.75f + throttle * 0.08f,
-                0.6f,
-                2.6f);
-
+            // --- Grincement de pneus ---
             float slip = 0f;
             int grounded = 0;
             for (int i = 0; i < Vehicle.Wheels.Length; i++)
@@ -105,37 +108,6 @@ namespace BeamMG.Runtime.Vehicle
                 1f - Mathf.Exp(-10f * dt));
             ScreechSource.volume = _screechVolume * MaxScreechVolume;
             ScreechSource.pitch = 0.85f + 0.4f * Mathf.Clamp01(slip * 2f);
-        }
-
-        /// <summary>Boucle moteur 2 s à 55 Hz (4 cylindres au ralenti).</summary>
-        public static AudioClip CreateEngineClip(int sampleRate = 44100, float seconds = 2f)
-        {
-            int sampleCount = Mathf.Max(1, Mathf.RoundToInt(sampleRate * seconds));
-            var data = new float[sampleCount];
-            var random = new System.Random(4242);
-            double baseFrequency = 55.0;
-
-            for (int i = 0; i < sampleCount; i++)
-            {
-                double t = i / (double)sampleRate;
-                double phase = 2.0 * Math.PI * baseFrequency * t;
-
-                double sample =
-                    0.46 * Math.Sin(phase) +
-                    0.24 * Math.Sin(2.0 * phase + 0.4) +
-                    0.12 * Math.Sin(3.0 * phase + 1.1) +
-                    0.10 * Math.Sin(0.5 * phase);
-
-                // Légère pulsation de combustion.
-                double pulse = 0.85 + 0.15 * Math.Sin(2.0 * Math.PI * 27.5 * t);
-                sample *= pulse;
-                sample += (random.NextDouble() * 2.0 - 1.0) * 0.035;
-
-                data[i] = (float)(sample * 0.55);
-            }
-
-            Normalize(data, 0.85f);
-            return BuildClip("EngineLoop", data, sampleRate);
         }
 
         /// <summary>Boucle de grincement : tonalité aiguë modulée + bruit filtré.</summary>

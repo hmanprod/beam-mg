@@ -21,6 +21,12 @@ namespace BeamMG.Runtime.Testing
         public int WheelsGrounded;
         public float[] WheelCompression;
         public bool Finite;
+        public int Gear;
+        public float Rpm;
+        public float ClutchEngagement;
+        public float ClutchSlip;
+        public float EngineLoad;
+        public bool RevLimiter;
 
         public static VehicleTelemetry From(SoftBodyVehicle vehicle, float time)
         {
@@ -58,6 +64,12 @@ namespace BeamMG.Runtime.Testing
                 WheelsGrounded = grounded,
                 WheelCompression = compression,
                 Finite = finite,
+                Gear = vehicle.Powertrain != null ? vehicle.Powertrain.Gear + 1 : 0,
+                Rpm = vehicle.Powertrain != null ? vehicle.Powertrain.Rpm : 0f,
+                ClutchEngagement = vehicle.Powertrain != null ? vehicle.Powertrain.ClutchEngagement : 0f,
+                ClutchSlip = vehicle.Powertrain != null ? vehicle.Powertrain.ClutchSlip : 0f,
+                EngineLoad = vehicle.Powertrain != null ? vehicle.Powertrain.Load : 0f,
+                RevLimiter = vehicle.Powertrain != null && vehicle.Powertrain.RevLimiterActive,
             };
         }
     }

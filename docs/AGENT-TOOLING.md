@@ -75,7 +75,9 @@ ajoutée manuellement. Le serveur Unity CLI écoute en local uniquement.
 | `Runtime/Testing/VehicleTelemetry.cs` | vitesse, position, roues, axes |
 | `Runtime/Testing/VehicleCaptureService.cs` | capture RenderTexture → PNG |
 | `Runtime/Vehicle/VehicleMeshSkinner.cs` | skinning mesh combiné ↔ nodes (4 influences) |
-| `Runtime/Vehicle/VehicleAudio.cs` | audio procédural moteur + grincement |
+| `Runtime/Vehicle/VehicleAudio.cs` | audio : params moteur → EngineAudioOutput + grincement |
+| `Runtime/Vehicle/EngineAudioOutput.cs` | OnAudioFilterRead → EngineSynth (thread audio) |
+| `Simulation/Audio/EngineSynth.cs` | synthèse moteur temps réel C# pur, testable |
 
 Le skinning nécessite **Read/Write** sur l'OBJ local ; l'Editor script
 `MistralModelImportSettings` l'active automatiquement.

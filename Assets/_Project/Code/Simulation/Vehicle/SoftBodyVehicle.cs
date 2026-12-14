@@ -12,6 +12,7 @@ namespace BeamMG.Simulation.Vehicle
     {
         public readonly SoftBodyWorld World;
         public readonly Wheel[] Wheels;
+        public readonly Powertrain Powertrain;
 
         public Float3 Forward = new Float3(0f, 0f, 1f);
         public Float3 Right = new Float3(1f, 0f, 0f);
@@ -63,14 +64,19 @@ namespace BeamMG.Simulation.Vehicle
         private float _totalMass;
         private int _drivenWheelCount;
 
-        public SoftBodyVehicle(SoftBodyWorld world, Wheel[] wheels)
+        public SoftBodyVehicle(SoftBodyWorld world, Wheel[] wheels, VehicleEngineDefinition engine = null)
         {
             World = world;
             Wheels = wheels;
+            Powertrain = new Powertrain(engine);
             // 6 sous-pas / 4 itérations : compromis stabilité / coût mesuré
             // (le broad-phase des colliders fait déjà l'essentiel du gain).
             World.Substeps = 6;
             World.Iterations = 4;
+            // Le damping global ne doit pas servir de frein aérodynamique :
+            // à 0.1 /s il mangeait ~1.7 m/s² à 60 km/h. Les beams et la
+            // suspension amortissent déjà la structure.
+            World.GlobalDamping = 0.01f;
             _totalMass = 0f;
             for (int i = 0; i < World.NodeCount; i++)
             {
@@ -182,6 +188,7 @@ namespace BeamMG.Simulation.Vehicle
             Brake = 0f;
             Steering = 0f;
             Handbrake = 0f;
+            Powertrain.Reset();
             RefreshWheelGeometry();
         }
 
@@ -197,6 +204,22 @@ namespace BeamMG.Simulation.Vehicle
 
             World.ClearForces();
             UpdateAxes();
+
+            float drivenOmega = 0f;
+            int drivenCount = 0;
+            for (int i = 0; i < Wheels.Length; i++)
+            {
+                if (!Wheels[i].IsDriven)
+                    continue;
+
+                drivenOmega += Wheels[i].AngularVelocity;
+                drivenCount++;
+            }
+
+            if (drivenCount > 0)
+                drivenOmega /= drivenCount;
+
+            Powertrain.Update(deltaTime, Throttle, Brake, drivenOmega);
 
             for (int i = 0; i < Wheels.Length; i++)
                 ApplyWheel(Wheels[i], deltaTime);
@@ -259,19 +282,17 @@ namespace BeamMG.Simulation.Vehicle
             float springK = wheel.SpringK > 0f ? wheel.SpringK : SpringK;
             float damperC = wheel.DamperC > 0f ? wheel.DamperC : DamperC;
             float driveTorque = wheel.IsDriven
-                ? Throttle * MaxDriveForce * radius / Math.Max(1, _drivenWheelCount)
+                ? Powertrain.WheelTorque / Math.Max(1, _drivenWheelCount)
                 : 0f;
-            float torqueCurve = Clamp(
-                1f - MathF.Abs(wheel.AngularVelocity * radius) / MathF.Max(1f, MaxWheelSurfaceSpeed),
-                0.05f,
-                1f);
-            driveTorque *= torqueCurve;
 
             float brakeTorque = Brake * MaxBrakeForce * radius / Math.Max(1, Wheels.Length);
             bool isRear = !wheel.IsFront;
             float handbrakeTorque = isRear
                 ? Handbrake * MaxHandbrakeForce * radius / 2f
                 : 0f;
+            bool freeRolling = MathF.Abs(driveTorque) < 0.05f &&
+                               MathF.Abs(brakeTorque) < 0.05f &&
+                               MathF.Abs(handbrakeTorque) < 0.05f;
             Float3 wheelCenter = ComputeWheelCenter(wheel, 0f);
             World.TrySampleSupport(wheelCenter, out Float3 supportPoint, out Float3 normal);
 
@@ -334,6 +355,12 @@ namespace BeamMG.Simulation.Vehicle
             float lateralSpeed = Float3.Dot(velocity, wheelRight);
             float slipAngle = MathF.Atan2(lateralSpeed, MathF.Abs(longitudinalSpeed) + 1f);
 
+            // Roue libre (ni moteur, ni frein) : elle suit exactement la route.
+            // Sans ça, son inertie semi-implicite la faisait traîner et créait
+            // une force de résistance parasite au démarrage.
+            if (freeRolling)
+                wheel.AngularVelocity = longitudinalSpeed / radius;
+
             float staticLoad = _totalMass * 9.81f / Math.Max(1, Wheels.Length);
             float loadRatio = normalForce / Math.Max(1f, staticLoad);
             float friction = TireFriction * Clamp(
@@ -361,6 +388,14 @@ namespace BeamMG.Simulation.Vehicle
             // linéaire) pour que la roue bloquée perde de l'adhérence au lieu
             // d'osciller entre freinage et accélération.
             float longitudinalForce = SlipForce(slipRatio, maxFriction);
+            if (freeRolling && MathF.Abs(longitudinalSpeed) > 0.02f)
+            {
+                // Résistance au roulement appliquée à la caisse (la roue libre
+                // est asservie à la vitesse du sol, son couple seul ne freine rien).
+                longitudinalForce -= MathF.Sign(longitudinalSpeed) *
+                                     RollingResistance * normalForce;
+            }
+
             float lateralForce = -SlipForce(
                 slipAngle,
                 maxFriction,
@@ -401,7 +436,7 @@ namespace BeamMG.Simulation.Vehicle
             // est très grande devant 1/dt. Sans ce terme, une roue libre
             // oscille au lieu de suivre la route.
             float tireRotationalStiffness = maxFriction * radius * radius /
-                (MathF.Max(0.5f, MathF.Abs(longitudinalSpeed)) *
+                (MathF.Max(1.5f, MathF.Abs(longitudinalSpeed)) *
                  MathF.Max(0.02f, PeakSlipRatio));
             float effectiveInertia = WheelInertia +
                                      deltaTime * tireRotationalStiffness;
@@ -535,6 +570,19 @@ namespace BeamMG.Simulation.Vehicle
                 }
             }
 
+            float meanX = 0f, meanY = 0f, meanZ = 0f;
+            for (int i = 0; i < definition.Nodes.Length; i++)
+            {
+                meanX += definition.Nodes[i].X;
+                meanY += definition.Nodes[i].Y;
+                meanZ += definition.Nodes[i].Z;
+            }
+
+            float inverseCount = 1f / definition.Nodes.Length;
+            meanX *= inverseCount;
+            meanY *= inverseCount;
+            meanZ *= inverseCount;
+
             for (int i = 0; i < definition.Nodes.Length; i++)
             {
                 VehicleNodeDefinition node = definition.Nodes[i];
@@ -542,8 +590,11 @@ namespace BeamMG.Simulation.Vehicle
                     ? 1f
                     : node.Friction;
                 bool collision = legacyCollisionDefaults || node.Collision;
+                // Centrer la géométrie sur le centre du châssis : sans ça, le
+                // spawn à 0.75 m faisait tomber la Mistral de ~0,75 m de trop
+                // et le choc au sol la faisait dériver.
                 world.AddNode(
-                    center + new Float3(node.X, node.Y, node.Z),
+                    center + new Float3(node.X - meanX, node.Y - meanY, node.Z - meanZ),
                     node.Mass,
                     node.Radius > 0f ? node.Radius : 0.05f,
                     friction,
@@ -615,11 +666,10 @@ namespace BeamMG.Simulation.Vehicle
             }
 
             world.GroundHeight = 0f;
-            world.GlobalDamping = 0.1f;
             world.Substeps = 8;
             world.Iterations = 6;
 
-            return new SoftBodyVehicle(world, wheels);
+            return new SoftBodyVehicle(world, wheels, definition.Engine);
         }
 
         public static SoftBodyVehicle CreatePrototype(Float3 center)

@@ -1,4 +1,6 @@
+using System;
 using BeamMG.Runtime.Vehicle;
+using BeamMG.Simulation.Audio;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -6,14 +8,126 @@ namespace BeamMG.Tests.Audio
 {
     public sealed class VehicleAudioTests
     {
+        private const int SampleRate = 44100;
+
         [Test]
-        public void EngineClip_IsFiniteAndAudible()
+        public void EngineSynth_RendersFiniteBoundedSignal()
         {
-            AudioClip clip = VehicleAudio.CreateEngineClip(44100, 0.25f);
-            Assert.That(clip, Is.Not.Null);
-            Assert.That(clip.channels, Is.EqualTo(1));
-            Assert.That(clip.frequency, Is.EqualTo(44100));
-            AssertSamplesValid(clip, "moteur");
+            var synth = new EngineSynth(SampleRate, 4, 800f);
+            float[] buffer = RenderMono(synth, 0.5f, new EngineAudioParams
+            {
+                Rpm = 3000f,
+                Throttle = 1f,
+                Load = 1f,
+            });
+
+            float peak = 0f;
+            for (int i = 0; i < buffer.Length; i++)
+            {
+                Assert.That(float.IsNaN(buffer[i]) || float.IsInfinity(buffer[i]), Is.False,
+                    $"échantillon non fini à {i}");
+                peak = Math.Max(peak, Math.Abs(buffer[i]));
+            }
+
+            Assert.That(peak, Is.GreaterThan(0.05f), "signal moteur silencieux");
+            Assert.That(peak, Is.LessThan(0.95f), "signal moteur saturé");
+        }
+
+        [Test]
+        public void EngineSynth_FiringFrequencyFollowsRpm()
+        {
+            float[] rpms = { 1500f, 3000f, 5000f };
+            for (int r = 0; r < rpms.Length; r++)
+            {
+                float rpm = rpms[r];
+                float firing = rpm / 30f; // 4 cylindres 4 temps : 2 tirs par tour
+                var synth = new EngineSynth(SampleRate, 4, 800f);
+                float[] buffer = RenderMono(synth, 0.5f, new EngineAudioParams
+                {
+                    Rpm = rpm,
+                    Throttle = 1f,
+                    Load = 1f,
+                });
+
+                float atFiring = Goertzel(buffer, SampleRate, firing);
+                float offFiring = Goertzel(buffer, SampleRate, firing * 1.37f);
+                float atHalf = Goertzel(buffer, SampleRate, firing * 0.5f);
+
+                Assert.That(atFiring, Is.GreaterThan(offFiring * 3f),
+                    $"rpm={rpm} : la fréquence de tir {firing:0} Hz ne domine pas le bruit hors harmonique");
+                Assert.That(atFiring, Is.GreaterThan(atHalf * 1.05f),
+                    $"rpm={rpm} : l'ordre de tir devrait dominer l'ordre 1");
+                Assert.That(synth.FiringFrequency, Is.EqualTo(firing).Within(firing * 0.05f + 0.5f));
+            }
+        }
+
+        [Test]
+        public void EngineSynth_LoadIncreasesLoudness()
+        {
+            var quietSynth = new EngineSynth(SampleRate, 4, 800f);
+            float[] quiet = RenderMono(quietSynth, 0.3f, new EngineAudioParams
+            {
+                Rpm = 2500f,
+                Throttle = 0.15f,
+                Load = 0.15f,
+            });
+
+            var loudSynth = new EngineSynth(SampleRate, 4, 800f);
+            float[] loud = RenderMono(loudSynth, 0.3f, new EngineAudioParams
+            {
+                Rpm = 2500f,
+                Throttle = 1f,
+                Load = 1f,
+            });
+
+            Assert.That(Rms(loud), Is.GreaterThan(Rms(quiet) * 1.4f),
+                "la charge n'augmente pas le volume moteur");
+        }
+
+        [Test]
+        public void EngineSynth_ShiftCutMutesOutput()
+        {
+            var normalSynth = new EngineSynth(SampleRate, 4, 800f);
+            float[] normal = RenderMono(normalSynth, 0.3f, new EngineAudioParams
+            {
+                Rpm = 4000f,
+                Throttle = 1f,
+                Load = 0.8f,
+                ShiftCut = 0f,
+            });
+
+            var cutSynth = new EngineSynth(SampleRate, 4, 800f);
+            float[] cut = RenderMono(cutSynth, 0.3f, new EngineAudioParams
+            {
+                Rpm = 4000f,
+                Throttle = 0f,
+                Load = 0.1f,
+                ShiftCut = 1f,
+            });
+
+            Assert.That(Rms(cut), Is.LessThan(Rms(normal) * 0.5f),
+                "la coupure de passage ne réduit pas le son");
+        }
+
+        [Test]
+        public void EngineSynth_IsContinuousAcrossBuffers()
+        {
+            var synth = new EngineSynth(SampleRate, 4, 800f);
+            var parameters = new EngineAudioParams
+            {
+                Rpm = 3200f,
+                Throttle = 0.8f,
+                Load = 0.8f,
+            };
+
+            var first = new float[512];
+            var second = new float[512];
+            synth.Render(first, 1, in parameters);
+            synth.Render(second, 1, in parameters);
+
+            float jump = Math.Abs(second[0] - first[first.Length - 1]);
+            Assert.That(jump, Is.LessThan(0.25f),
+                "discontinuité audible entre deux blocs audio");
         }
 
         [Test]
@@ -23,11 +137,7 @@ namespace BeamMG.Tests.Audio
             Assert.That(clip, Is.Not.Null);
             Assert.That(clip.channels, Is.EqualTo(1));
             Assert.That(clip.frequency, Is.EqualTo(44100));
-            AssertSamplesValid(clip, "grincement");
-        }
 
-        private static void AssertSamplesValid(AudioClip clip, string label)
-        {
             var data = new float[clip.samples];
             Assert.That(clip.GetData(data, 0), Is.True);
             Assert.That(data.Length, Is.GreaterThan(1000));
@@ -36,12 +146,47 @@ namespace BeamMG.Tests.Audio
             for (int i = 0; i < data.Length; i++)
             {
                 Assert.That(float.IsNaN(data[i]) || float.IsInfinity(data[i]), Is.False,
-                    $"{label} : échantillon non fini à {i}");
+                    $"grincement : échantillon non fini à {i}");
                 peak = Mathf.Max(peak, Mathf.Abs(data[i]));
             }
 
-            Assert.That(peak, Is.GreaterThan(0.1f),
-                $"{label} : clip silencieux");
+            Assert.That(peak, Is.GreaterThan(0.1f), "grincement silencieux");
+        }
+
+        private static float[] RenderMono(
+            EngineSynth synth,
+            float seconds,
+            EngineAudioParams parameters)
+        {
+            int frames = Mathf.RoundToInt(SampleRate * seconds);
+            var data = new float[frames];
+            synth.Render(data, 1, in parameters);
+            return data;
+        }
+
+        private static float Rms(float[] data)
+        {
+            double sum = 0.0;
+            for (int i = 0; i < data.Length; i++)
+                sum += data[i] * data[i];
+            return (float)Math.Sqrt(sum / Math.Max(1, data.Length));
+        }
+
+        private static float Goertzel(float[] data, int sampleRate, float frequency)
+        {
+            double omega = 2.0 * Math.PI * frequency / sampleRate;
+            double coeff = 2.0 * Math.Cos(omega);
+            double s0 = 0.0, s1 = 0.0, s2 = 0.0;
+
+            for (int i = 0; i < data.Length; i++)
+            {
+                s0 = data[i] + coeff * s1 - s2;
+                s2 = s1;
+                s1 = s0;
+            }
+
+            double power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+            return (float)(Math.Sqrt(Math.Max(0.0, power)) / Math.Max(1, data.Length));
         }
     }
 }

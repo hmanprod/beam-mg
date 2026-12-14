@@ -453,10 +453,27 @@ namespace BeamMG.Runtime.Vehicle
             }
 
             float speedKmh = Mathf.Abs(Vehicle.Speed) * 3.6f;
-            GUI.Box(new Rect(12f, 12f, 360f, 158f), "beam-mg — prototype");
-            GUI.Label(new Rect(24f, 38f, 336f, 20f), $"Vitesse : {speedKmh:0} km/h");
-            GUI.Label(new Rect(24f, 58f, 336f, 20f), $"Roues au sol : {grounded}/4");
-            GUI.Label(new Rect(24f, 78f, 336f, 20f),
+            Powertrain powertrain = Vehicle.Powertrain;
+            string drivetrain;
+            if (powertrain.IsShifting)
+            {
+                drivetrain = $"Rapport {powertrain.Gear + 1} · {powertrain.Rpm:0} tr/min · PASSAGE";
+            }
+            else
+            {
+                string clutch = powertrain.ClutchLocked
+                    ? "100%"
+                    : $"{powertrain.ClutchEngagement * 100f:0}%";
+                drivetrain = $"Rapport {powertrain.Gear + 1} · {powertrain.Rpm:0} tr/min · Embrayage {clutch}";
+                if (powertrain.RevLimiterActive)
+                    drivetrain += " · LIMITEUR";
+            }
+
+            GUI.Box(new Rect(12f, 12f, 390f, 178f), "beam-mg — prototype");
+            GUI.Label(new Rect(24f, 38f, 366f, 20f), $"Vitesse : {speedKmh:0} km/h");
+            GUI.Label(new Rect(24f, 58f, 366f, 20f), drivetrain);
+            GUI.Label(new Rect(24f, 78f, 366f, 20f), $"Roues au sol : {grounded}/4");
+            GUI.Label(new Rect(24f, 98f, 366f, 20f),
                 $"Gaz {Vehicle.Throttle:0.0} · Frein {Vehicle.Brake:0.0} · Main {Vehicle.Handbrake:0.0} · Direction {Vehicle.Steering:0.0}");
 
             Color previousColor = GUI.color;
@@ -465,11 +482,11 @@ namespace BeamMG.Runtime.Vehicle
                 : _fps >= 40f
                     ? new Color(1f, 0.9f, 0.45f)
                     : new Color(1f, 0.55f, 0.45f);
-            GUI.Label(new Rect(24f, 98f, 336f, 20f), _fpsText);
+            GUI.Label(new Rect(24f, 118f, 366f, 20f), _fpsText);
             GUI.color = previousColor;
 
-            GUI.Label(new Rect(24f, 118f, 336f, 20f), _profilingText);
-            GUI.Label(new Rect(24f, 138f, 336f, 20f),
+            GUI.Label(new Rect(24f, 138f, 366f, 20f), _profilingText);
+            GUI.Label(new Rect(24f, 158f, 366f, 20f),
                 "WASD / manette · Espace = frein à main · R = reset");
         }
     }

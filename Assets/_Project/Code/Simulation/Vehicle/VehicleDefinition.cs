@@ -65,5 +65,18 @@ namespace BeamMG.Simulation.Vehicle
         public float MaxRpm;
         public float[] TorqueRpm;
         public float[] TorqueNm;
+
+        // Chaîne cinématique (valeurs <= 0 : défauts du Powertrain).
+        public float Inertia;
+        public float FrictionTorque;
+        public float EngineBrakeTorque;
+        public int CylinderCount;
+        public float Efficiency;
+        public float[] GearRatios;
+        public float FinalDrive;
+        public float ClutchMaxTorque;
+        public float ShiftTime;
+        public float UpShiftRpm;
+        public float DownShiftRpm;
     }
 }
