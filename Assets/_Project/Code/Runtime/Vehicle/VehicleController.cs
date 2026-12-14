@@ -489,7 +489,7 @@ namespace BeamMG.Runtime.Vehicle
             GUI.Label(new Rect(24f, 158f, 366f, 20f),
                 "WASD / manette · Espace = frein à main · R = reset");
             GUI.Label(new Rect(24f, 178f, 366f, 20f),
-                "Clic gauche : caméra libre (glisser = pivoter, molette = zoom)");
+                "C : caméra libre (souris = pivoter, 2 doigts = zoom)");
         }
     }
 }

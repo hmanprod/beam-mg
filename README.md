@@ -16,8 +16,9 @@ en ~10 s, arrêt complet au frein. Modèle pneu **Pacejka compact** (forces
 pures + glissement combiné + sensibilité à la charge + carrossage + résistance
 au roulement), ABS et contrôle de traction simplifiés.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, **Espace = frein
-à main**, **clic gauche maintenu = caméra libre autour de la voiture** (glisser
-pour pivoter, molette pour zoomer), R = reset. Audio : **synthèse temps réel du
+à main**, **C = caméra libre autour de la voiture** (souris pour pivoter,
+défilement à deux doigts / molette pour zoomer, C à nouveau pour revenir),
+R = reset. Audio : **synthèse temps réel du
 moteur** (fréquence de tir, charge, rupteur, passages de rapport, embrayage) +
 grincement de pneus procédural.
 Murs, rampes et barrières sont collisionnables via `SoftBodyBox` ; les poteaux,

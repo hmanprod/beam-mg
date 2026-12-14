@@ -4,9 +4,10 @@ using UnityEngine.InputSystem;
 namespace BeamMG.Runtime.Vehicle
 {
     /// <summary>
-    /// Caméra de poursuite lissée. Maintenir le clic gauche de la souris passe
-    /// en caméra libre : glisser orbite autour de la voiture (pour inspecter
-    /// les dégâts), la molette zoome. Relâcher revient à la poursuite.
+    /// Caméra de poursuite lissée. La touche C bascule en caméra libre :
+    /// la souris orbite autour de la voiture (curseur verrouillé) et le
+    /// défilement à deux doigts / molette zoome. C à nouveau revient à la
+    /// poursuite. Pensé pour inspecter les dégâts.
     /// </summary>
     public sealed class FollowCamera : MonoBehaviour
     {
@@ -15,14 +16,15 @@ namespace BeamMG.Runtime.Vehicle
         public float Smoothing = 5f;
         public Vector3 LookOffset = new Vector3(0f, 0.8f, 5f);
 
-        [Header("Caméra libre (clic gauche)")]
+        [Header("Caméra libre (touche C)")]
+        public Key OrbitKey = Key.C;
         public Vector3 OrbitPivotOffset = new Vector3(0f, 0.55f, 0f);
-        public float OrbitSensitivity = 0.25f;
+        public float OrbitSensitivity = 0.20f;
         public float OrbitMinPitch = -10f;
         public float OrbitMaxPitch = 78f;
         public float OrbitMinDistance = 2.5f;
         public float OrbitMaxDistance = 18f;
-        public float OrbitZoomFactor = 0.0015f;
+        public float OrbitZoomFactor = 0.18f;
         public float OrbitSmoothing = 20f;
 
         private bool _orbiting;
@@ -30,33 +32,52 @@ namespace BeamMG.Runtime.Vehicle
         private float _orbitPitch;
         private float _orbitDistance = 7f;
 
+        private void OnDisable()
+        {
+            if (_orbiting)
+                ExitOrbit();
+        }
+
         private void LateUpdate()
         {
             if (Target == null)
                 return;
 
-            Mouse mouse = Mouse.current;
-            bool orbitHeld = mouse != null && mouse.leftButton.isPressed;
-
-            if (orbitHeld)
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard[OrbitKey].wasPressedThisFrame)
             {
-                if (!_orbiting)
+                if (_orbiting)
+                    ExitOrbit();
+                else
                     BeginOrbit();
+            }
 
-                Vector2 delta = mouse.delta.ReadValue();
-                _orbitYaw -= delta.x * OrbitSensitivity;
-                _orbitPitch = Mathf.Clamp(
-                    _orbitPitch + delta.y * OrbitSensitivity,
-                    OrbitMinPitch,
-                    OrbitMaxPitch);
-
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.001f)
+            if (_orbiting)
+            {
+                Mouse mouse = Mouse.current;
+                if (mouse != null)
                 {
-                    _orbitDistance = Mathf.Clamp(
-                        _orbitDistance * Mathf.Exp(-scroll * OrbitZoomFactor),
-                        OrbitMinDistance,
-                        OrbitMaxDistance);
+                    Vector2 delta = mouse.delta.ReadValue();
+                    _orbitYaw -= delta.x * OrbitSensitivity;
+                    _orbitPitch = Mathf.Clamp(
+                        _orbitPitch + delta.y * OrbitSensitivity,
+                        OrbitMinPitch,
+                        OrbitMaxPitch);
+
+                    float scroll = mouse.scroll.ReadValue().y;
+                    if (Mathf.Abs(scroll) > 0.0001f)
+                    {
+                        // Molette : ~120 par cran. Trackpad macOS : valeurs
+                        // beaucoup plus petites et fractionnaires.
+                        float normalized = Mathf.Abs(scroll) > 20f
+                            ? scroll / 120f
+                            : scroll / 8f;
+                        normalized = Mathf.Clamp(normalized, -2f, 2f);
+                        _orbitDistance = Mathf.Clamp(
+                            _orbitDistance * Mathf.Exp(-normalized * OrbitZoomFactor),
+                            OrbitMinDistance,
+                            OrbitMaxDistance);
+                    }
                 }
 
                 Vector3 pivot = Target.TransformPoint(OrbitPivotOffset);
@@ -65,11 +86,8 @@ namespace BeamMG.Runtime.Vehicle
                 float t = 1f - Mathf.Exp(-OrbitSmoothing * Time.deltaTime);
                 transform.position = Vector3.Lerp(transform.position, desired, t);
                 transform.LookAt(pivot);
-                _orbiting = true;
                 return;
             }
-
-            _orbiting = false;
 
             Vector3 desiredPosition = Target.position + Target.rotation * Offset;
             float smooth = 1f - Mathf.Exp(-Smoothing * Time.deltaTime);
@@ -88,6 +106,23 @@ namespace BeamMG.Runtime.Vehicle
                 Mathf.Asin(Mathf.Clamp(offset.y / distance, -1f, 1f)) * Mathf.Rad2Deg,
                 OrbitMinPitch,
                 OrbitMaxPitch);
+            _orbiting = true;
+
+            if (Application.isPlaying)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+
+        private void ExitOrbit()
+        {
+            _orbiting = false;
+            if (Application.isPlaying)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
         }
     }
 }

@@ -599,7 +599,7 @@ bâtiments, trottoirs, ponts et exporte heightmap/GeoJSON. Voir
 **Implémentation** : le greybox est généré par `TestMapBootstrap` dans la scène
 `Assets/_Project/Scenes/TestMap.unity` (menu `beam-mg/Build Test Map Scene`).
 Le véhicule se conduit à la manette ou au clavier (WASD, Espace = frein à main,
-R = reset), avec caméra de poursuite et HUD. Les murs, rampes et barrières sont des boîtes statiques
+C = caméra libre à la souris, R = reset), avec caméra de poursuite et HUD. Les murs, rampes et barrières sont des boîtes statiques
 (`SoftBodyBox`) ; les poteaux, piles de pneus et cônes sont des cylindres
 statiques (`SoftBodyCylinder`) que la caisse ne traverse pas. Les roues peuvent
 rouler sur les cylindres bas (cônes, pneus) via l'échantillonnage de support.
