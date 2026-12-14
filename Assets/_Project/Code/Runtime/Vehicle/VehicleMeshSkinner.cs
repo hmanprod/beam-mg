@@ -130,6 +130,37 @@ namespace BeamMG.Runtime.Vehicle
             if (vertices.Count == 0 || materials.Count == 0)
                 return;
 
+            // Aligner le mesh sur le centre vertical des nodes : la géométrie
+            // physique est centrée sur le châssis, alors que l'OBJ a son origine
+            // au sol. Sans ce recalage, la caisse flottait au-dessus des roues.
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+            for (int v = 0; v < vertices.Count; v++)
+            {
+                minY = Mathf.Min(minY, vertices[v].y);
+                maxY = Mathf.Max(maxY, vertices[v].y);
+            }
+
+            Vector3 nodeMin = _nodeRest[0];
+            Vector3 nodeMax = _nodeRest[0];
+            for (int n = 1; n < _nodeRest.Length; n++)
+            {
+                nodeMin = Vector3.Min(nodeMin, _nodeRest[n]);
+                nodeMax = Vector3.Max(nodeMax, _nodeRest[n]);
+            }
+
+            Vector3 nodeCenterLocal = worldToRoot.MultiplyPoint3x4((nodeMin + nodeMax) * 0.5f);
+            float verticalOffset = nodeCenterLocal.y - (minY + maxY) * 0.5f;
+            if (Mathf.Abs(verticalOffset) > 1e-4f)
+            {
+                for (int v = 0; v < vertices.Count; v++)
+                {
+                    Vector3 vertex = vertices[v];
+                    vertex.y += verticalOffset;
+                    vertices[v] = vertex;
+                }
+            }
+
             var mesh = new Mesh
             {
                 name = "MistralSkinned",

@@ -307,8 +307,10 @@ collisionnables sur 148).
 Le HUD mesure **FPS / frame / physique / visuel** et affiche **rapport, tr/min,
 embrayage, limiteur** : après broad-phase des colliders, la Mistral tient
 **~60 FPS** en éditeur (physique **~4,4 ms**, visuel **~3,4 ms**). Le skinner
-fusionne les **45 sous-objets en un seul mesh** (17 matériaux en submeshes) et
-met en cache les déplacements de nodes. Aucun asset BeamNG n'est commité.
+fusionne les **45 sous-objets en un seul mesh** (17 matériaux en submeshes), le
+recale verticalement sur les nodes et met en cache les déplacements de nodes.
+Le grincement de pneus n'est déclenché qu'au-delà de la zone de pic
+(`|slipAngle| > 0.09 rad` ou patinage), pas en croisière. Aucun asset BeamNG n'est commité.
 Prochaine étape : différentiel/boîte manuelle, dégâts de suspension,
 collisions véhicule-véhicule, marche arrière.
 

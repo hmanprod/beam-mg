@@ -16,7 +16,7 @@ namespace BeamMG.Runtime.Vehicle
         public SoftBodyVehicle Vehicle;
         public AudioSource ScreechSource;
         public EngineAudioOutput EngineOutput;
-        public float MaxScreechVolume = 0.45f;
+        public float MaxScreechVolume = 0.38f;
 
         private float _screechVolume;
 
@@ -81,7 +81,10 @@ namespace BeamMG.Runtime.Vehicle
             EngineOutput.SetParams(in parameters);
 
             // --- Grincement de pneus ---
-            float slip = 0f;
+            // Ne doit se déclencher que lorsque le pneu glisse vraiment
+            // (au-delà de la zone de pic), pas sur un léger angle de dérive.
+            float lateralSlip = 0f;
+            float longitudinalSlip = 0f;
             int grounded = 0;
             for (int i = 0; i < Vehicle.Wheels.Length; i++)
             {
@@ -90,14 +93,17 @@ namespace BeamMG.Runtime.Vehicle
                     continue;
 
                 grounded++;
-                slip = Mathf.Max(slip, Mathf.Abs(wheel.SlipAngle));
-                slip = Mathf.Max(slip, Mathf.Max(0f, Mathf.Abs(wheel.SlipRatio) - 0.13f));
+                lateralSlip = Mathf.Max(lateralSlip, Mathf.Abs(wheel.SlipAngle));
+                longitudinalSlip = Mathf.Max(longitudinalSlip, Mathf.Abs(wheel.SlipRatio));
             }
 
+            float lateralExcess = Mathf.Max(0f, lateralSlip - 0.09f) / 0.25f;
+            float longitudinalExcess = Mathf.Max(0f, longitudinalSlip - 0.16f) / 0.35f;
             float handbrakeSlip = Vehicle.Handbrake > 0.1f
                 ? Vehicle.Handbrake * 0.35f
                 : 0f;
-            float intensity = Mathf.Clamp01(slip * 2.2f + handbrakeSlip);
+            float intensity = Mathf.Clamp01(
+                lateralExcess + longitudinalExcess * 0.8f + handbrakeSlip);
             float screechTarget = grounded > 0
                 ? intensity * Mathf.Clamp01(speed / 6f)
                 : 0f;
@@ -107,7 +113,8 @@ namespace BeamMG.Runtime.Vehicle
                 screechTarget,
                 1f - Mathf.Exp(-10f * dt));
             ScreechSource.volume = _screechVolume * MaxScreechVolume;
-            ScreechSource.pitch = 0.85f + 0.4f * Mathf.Clamp01(slip * 2f);
+            ScreechSource.pitch = 0.85f + 0.4f * Mathf.Clamp01(
+                lateralExcess + longitudinalExcess);
         }
 
         /// <summary>Boucle de grincement : tonalité aiguë modulée + bruit filtré.</summary>
@@ -132,7 +139,7 @@ namespace BeamMG.Runtime.Vehicle
                 double filtered = white - 0.7 * previousNoise;
                 previousNoise = white;
 
-                double sample = 0.42 * tone1 + 0.18 * tone2 + 0.22 * filtered;
+                double sample = 0.26 * tone1 + 0.10 * tone2 + 0.42 * filtered;
                 sample *= 0.75 + 0.25 * Math.Sin(2.0 * Math.PI * 8.5 * t);
 
                 data[i] = (float)(sample * 0.5);
