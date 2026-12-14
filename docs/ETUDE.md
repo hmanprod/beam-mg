@@ -253,12 +253,17 @@ inverses.
 - **Implémenté (automatique)** : moteur à courbe de couple JBeam (couple,
   ralenti 800, limiteur 6700, inertie 0.08, friction 12, frein moteur 33),
   embrayage automatique (lancement, patinage, verrouillage), boîte automatique
-  5 rapports + finale 3.89 avec coupure et synchronisation de régime, frein
-  moteur, couple aux roues motrices. `Simulation/Vehicle/Powertrain.cs`.
-- **À venir** : différentiel ouvert/LSD, mode manuel (levier séquentiel,
-  embrayage `C`), marche arrière, boîte 6 rapports, couple de réaction moteur
-  sur le châssis.
-- Freins : couple de freinage par roue, ABS optionnel.
+  5 rapports aux **ratios réels JBeam 5M** (3.58, 1.94, 1.34, 0.97, 0.81) +
+  finale **4.11** (config base_gx), coupure et synchronisation de régime,
+  frein moteur, couple aux roues motrices. `Simulation/Vehicle/Powertrain.cs`.
+- **Différentiel (phase 3, clean-room VDrift)** : ouvert par défaut (couple
+  réparti également, vitesses libres) ; LSD optionnel avec précharge,
+  blocage vitesse (`LsdSpeedStiffness`), blocage couple (`LsdTorqueRatio`),
+  facteur décélération 1-way/2-way (`LsdDecelFactor`) et plafond
+  (`LsdMaxLockTorque`). Le couple est transféré de la roue rapide vers la lente.
+- **À venir** : mode manuel (levier séquentiel, embrayage `C`), marche arrière,
+  couple de réaction moteur sur le châssis.
+- Freins : couple de freinage par roue, biais avant/arrière, ABS optionnel.
 
 ### 2.2.6 Aérodynamique
 
@@ -308,7 +313,7 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 51/51 verts + 2 PlayMode |
+| Tests EditMode | 55/55 verts + 2 PlayMode |
 | Collisions statiques | boîtes et cylindres avec friction de Coulomb et restitution ; nodes sans collision ignorés |
 | Audio | `EngineSynth` temps réel : harmoniques d'ordre moteur, bruit filtré, rupteur, coupure de passage ; grincement de pneus procédural |
 

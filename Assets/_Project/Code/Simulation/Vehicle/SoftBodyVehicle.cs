@@ -38,6 +38,14 @@ namespace BeamMG.Simulation.Vehicle
         public float AckermannFactor = 0.8f;
         public float BrakeBiasFront = 0.65f;
 
+        // Différentiel limité (phase 3, clean-room VDrift). Tout à 0 = ouvert.
+        public float LsdSpeedStiffness;
+        public float LsdTorqueRatio;
+        public float LsdDecelFactor;
+        public float LsdPreload;
+        public float LsdMaxLockTorque = 600f;
+        public float DifferentialLockTorque { get; private set; }
+
         // Pneus : modèle Pacejka (Tire/PacejkaTire.cs).
         public readonly PacejkaTire Tire = new PacejkaTire();
         public float WheelInertia = 1.2f;
@@ -236,6 +244,7 @@ namespace BeamMG.Simulation.Vehicle
                 wheel.SlipAngle = 0f;
                 wheel.SlipRatio = 0f;
                 wheel.AngularVelocity = 0f;
+                wheel.DriveTorque = 0f;
                 wheel.IsGrounded = false;
             }
 
@@ -244,6 +253,7 @@ namespace BeamMG.Simulation.Vehicle
             Steering = 0f;
             Handbrake = 0f;
             Powertrain.Reset();
+            DifferentialLockTorque = 0f;
             RefreshWheelGeometry();
         }
 
@@ -275,6 +285,7 @@ namespace BeamMG.Simulation.Vehicle
                 drivenOmega /= drivenCount;
 
             Powertrain.Update(deltaTime, Throttle, Brake, drivenOmega);
+            ComputeDifferentialTorques();
 
             UpdateSteeringAngles();
             SampleCompressions();
@@ -331,6 +342,76 @@ namespace BeamMG.Simulation.Vehicle
                    + Right * local.X
                    + Up * (local.Y + compression)
                    + Forward * local.Z;
+        }
+
+        private void ComputeDifferentialTorques()
+        {
+            float totalTorque = Powertrain.WheelTorque;
+            int drivenCount = 0;
+            int first = -1;
+            int second = -1;
+
+            for (int i = 0; i < Wheels.Length; i++)
+            {
+                Wheels[i].DriveTorque = 0f;
+                if (!Wheels[i].IsDriven)
+                    continue;
+
+                if (drivenCount == 0)
+                    first = i;
+                else if (drivenCount == 1)
+                    second = i;
+                drivenCount++;
+            }
+
+            DifferentialLockTorque = 0f;
+
+            if (drivenCount == 0)
+                return;
+
+            if (drivenCount == 1)
+            {
+                Wheels[first].DriveTorque = totalTorque;
+                return;
+            }
+
+            if (drivenCount != 2)
+            {
+                float share = totalTorque / drivenCount;
+                for (int i = 0; i < Wheels.Length; i++)
+                {
+                    if (Wheels[i].IsDriven)
+                        Wheels[i].DriveTorque = share;
+                }
+                return;
+            }
+
+            // Différentiel ouvert : couple égal aux deux roues. Le LSD ajoute un
+            // couple de blocage (précharge + vitesse + couple moteur) qui
+            // transfère du couple de la roue rapide vers la roue lente.
+            float baseTorque = totalTorque * 0.5f;
+            float speedDifference = Wheels[first].AngularVelocity -
+                                    Wheels[second].AngularVelocity;
+            float absDifference = MathF.Abs(speedDifference);
+            float engagement = Clamp01(absDifference / 0.25f);
+
+            float torqueSensitive = LsdTorqueRatio * MathF.Abs(totalTorque);
+            if (totalTorque < 0f)
+                torqueSensitive *= Clamp(LsdDecelFactor, 0f, 1f);
+
+            float lockTorque = engagement * (
+                LsdPreload +
+                LsdSpeedStiffness * absDifference +
+                torqueSensitive);
+            lockTorque = Clamp(lockTorque, 0f, MathF.Max(0f, LsdMaxLockTorque));
+
+            float transfer = absDifference > 1e-4f
+                ? MathF.Sign(speedDifference) * lockTorque
+                : 0f;
+
+            Wheels[first].DriveTorque = baseTorque - transfer;
+            Wheels[second].DriveTorque = baseTorque + transfer;
+            DifferentialLockTorque = MathF.Abs(transfer);
         }
 
         private void UpdateSteeringAngles()
@@ -405,9 +486,7 @@ namespace BeamMG.Simulation.Vehicle
             float radius = wheel.Radius > 0f ? wheel.Radius : WheelRadius;
             float springK = wheel.SpringK > 0f ? wheel.SpringK : SpringK;
             float damperC = wheel.DamperC > 0f ? wheel.DamperC : DamperC;
-            float driveTorque = wheel.IsDriven
-                ? Powertrain.WheelTorque / Math.Max(1, _drivenWheelCount)
-                : 0f;
+            float driveTorque = wheel.IsDriven ? wheel.DriveTorque : 0f;
 
             float brakeBias = Clamp(BrakeBiasFront, 0f, 1f);
             float brakeShare = wheel.IsFront
@@ -774,6 +853,13 @@ namespace BeamMG.Simulation.Vehicle
                 vehicle.BrakeBiasFront = definition.BrakeBiasFront;
             if (definition.AckermannFactor > 0f)
                 vehicle.AckermannFactor = definition.AckermannFactor;
+
+            vehicle.LsdSpeedStiffness = MathF.Max(0f, definition.DifferentialAntiSlip);
+            vehicle.LsdTorqueRatio = Clamp(definition.DifferentialAntiSlipTorque, 0f, 1f);
+            vehicle.LsdDecelFactor = Clamp(definition.DifferentialDecelFactor, 0f, 1f);
+            vehicle.LsdPreload = MathF.Max(0f, definition.DifferentialPreload);
+            if (definition.DifferentialMaxLockTorque > 0f)
+                vehicle.LsdMaxLockTorque = definition.DifferentialMaxLockTorque;
 
             return vehicle;
         }

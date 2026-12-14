@@ -20,6 +20,13 @@ namespace BeamMG.Simulation.Vehicle
         public float AntiRollRear;
         public float BrakeBiasFront;
         public float AckermannFactor;
+
+        // Différentiel : 0 partout = ouvert (répartition égale).
+        public float DifferentialAntiSlip;
+        public float DifferentialAntiSlipTorque;
+        public float DifferentialDecelFactor;
+        public float DifferentialPreload;
+        public float DifferentialMaxLockTorque;
     }
 
     [Serializable]

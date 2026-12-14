@@ -18,6 +18,9 @@ namespace BeamMG.Simulation.Vehicle
         public float SpinAngle;
         public float AngularVelocity;
 
+        /// <summary>Couple moteur effectivement affecté à cette roue par le différentiel (Nm).</summary>
+        public float DriveTorque;
+
         // Paramètres spécifiques à la roue (0 = utiliser les valeurs du véhicule).
         public float RestLength;
         public float SpringK;
