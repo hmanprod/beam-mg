@@ -299,9 +299,10 @@ arrêt complet au frein, voiture bloquée net par un poteau). Le contrôleur
 simule en **pas fixe 1/60** et le spawn Mistral est à hauteur de repos.
 Le HUD mesure **FPS / frame / physique / visuel** : après broad-phase des
 colliders et passage à 6 sous-pas / 4 itérations, la Mistral tient **~60 FPS**
-en éditeur (physique **4,2–4,5 ms**, visuel **6,5 ms**). Aucun asset BeamNG
-n'est commité. Prochaine étape : différentiel/boîte, dégâts de suspension,
-optimisation du skinning.
+en éditeur (physique **4,2–5,0 ms**, visuel **3,4–3,7 ms**). Le skinner fusionne
+les **45 sous-objets en un seul mesh** (17 matériaux en submeshes) et met en
+cache les déplacements de nodes. Aucun asset BeamNG n'est commité. Prochaine
+étape : différentiel/boîte, dégâts de suspension.
 
 ## 13. Références
 

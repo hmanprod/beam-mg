@@ -217,10 +217,10 @@ inverses.
   la roue n'est pas encore un node soft-body.
 - Chaque roue porte un **offset de moyeu** (hub − strut top) : son centre n'est
   pas directement sous l'ancrage.
-- Le raycast échantillonne le **sol + les boîtes statiques** (rampes, plateformes),
-  pas seulement le plan `y = 0`.
-- Le **visuel des roues** est ancré au repère rigide de la caisse (centre +
-  orientation) tant que le mesh n'est pas skiné sur les nodes.
+- Le raycast échantillonne le **sol + les boîtes statiques + les cylindres bas**
+  (rampes, plateformes, cônes, piles de pneus), pas seulement le plan `y = 0`.
+- Le **visuel des roues** suit la suspension ; la **caisse** est skinnée sur les
+  nodes soft-body (mesh combiné, 4 influences par vertex).
 - **Modèle pneu actuel** : courbe de glissement avec pic (~0,12 de slip
   longitudinal, ~0,10 rad d'angle de glisse) puis chute vers la friction de
   glissement, sensibilité à la charge, ellipse de friction, inertie de roue et
@@ -292,7 +292,7 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | **Burst, 8 sous-pas / 6 itérations** | **1,76 ms/frame** |
 | Véhicule prototype | 75 nodes, 340 beams, 3,25 ms/frame (managé) |
 | Mistral, 6 sous-pas / 4 itérations + broad-phase | 148 nodes, 783 beams, 4,2–4,5 ms/frame (managé) |
-| Skinning du mesh Mistral | ~6,5 ms/frame |
+| Skinning du mesh Mistral (45 meshes fusionnés) | 3,4–3,7 ms/frame |
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |

@@ -74,7 +74,7 @@ ajoutée manuellement. Le serveur Unity CLI écoute en local uniquement.
 | `Runtime/Testing/VehicleScenarioRunner.cs` | exécution à pas fixe |
 | `Runtime/Testing/VehicleTelemetry.cs` | vitesse, position, roues, axes |
 | `Runtime/Testing/VehicleCaptureService.cs` | capture RenderTexture → PNG |
-| `Runtime/Vehicle/VehicleMeshSkinner.cs` | skinning mesh ↔ nodes (4 influences) |
+| `Runtime/Vehicle/VehicleMeshSkinner.cs` | skinning mesh combiné ↔ nodes (4 influences) |
 
 Le skinning nécessite **Read/Write** sur l'OBJ local ; l'Editor script
 `MistralModelImportSettings` l'active automatiquement.

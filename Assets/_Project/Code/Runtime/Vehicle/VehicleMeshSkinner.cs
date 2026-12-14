@@ -3,24 +3,28 @@ using System.Collections.Generic;
 using BeamMG.Simulation;
 using BeamMG.Simulation.SoftBody;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace BeamMG.Runtime.Vehicle
 {
     /// <summary>
     /// Skinne le mesh de caisse sur les nodes soft-body.
-    /// Chaque vertex est lié aux N nodes les plus proches à l'initialisation ;
-    /// à chaque frame, on applique le déplacement pondéré des nodes.
+    /// Les 45 sous-objets du modèle importé sont fusionnés en un seul mesh
+    /// (submeshes par matériau) : une seule mise à jour de vertices par frame
+    /// au lieu de 45, et un seul recalcul de normales périodique.
     /// </summary>
     public sealed class VehicleMeshSkinner : MonoBehaviour
     {
-        [System.NonSerialized] public SoftBodyWorld World;
+        [NonSerialized] public SoftBodyWorld World;
         public int MaxInfluences = 4;
-        public int NormalUpdateEvery = 8;
+        public int NormalUpdateEvery = 15;
         public bool IsInitialized { get; private set; }
 
         [SerializeField] private int _vertexCount;
 
         private Vector3[] _nodeRest;
+        private Vector3[] _nodeRestLocal;
+        private Vector3[] _nodeDisplacements;
         private readonly List<MeshBinding> _bindings = new List<MeshBinding>();
         private int _frame;
 
@@ -43,60 +47,163 @@ namespace BeamMG.Runtime.Vehicle
                 Debug.LogWarning($"VehicleMeshSkinner : initialisation impossible ({exception.Message}). " +
                                  "Le mesh reste rigide ; activer Read/Write sur le modèle.");
                 _bindings.Clear();
-                IsInitialized = false;
             }
+
+            IsInitialized = _bindings.Count > 0;
         }
 
         private void InitializeInternal(SoftBodyWorld world)
         {
             _nodeRest = new Vector3[world.NodeCount];
+            _nodeDisplacements = new Vector3[world.NodeCount];
             for (int i = 0; i < world.NodeCount; i++)
                 _nodeRest[i] = ToVector3(world.Nodes[i].Position);
 
-            int influences = Mathf.Clamp(MaxInfluences, 1, 8);
             MeshFilter[] filters = GetComponentsInChildren<MeshFilter>(true);
+            if (filters.Length == 0)
+                return;
+
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var materials = new List<Material>();
+            var triangles = new List<List<int>>();
+
+            Matrix4x4 worldToRoot = transform.worldToLocalMatrix;
+            _nodeRestLocal = new Vector3[world.NodeCount];
+            for (int i = 0; i < world.NodeCount; i++)
+                _nodeRestLocal[i] = worldToRoot.MultiplyPoint3x4(_nodeRest[i]);
 
             for (int f = 0; f < filters.Length; f++)
             {
                 MeshFilter filter = filters[f];
+                if (filter == null)
+                    continue;
+
                 Mesh source = filter.sharedMesh;
                 if (source == null || source.vertexCount == 0)
                     continue;
 
-                Mesh mesh = Instantiate(source);
-                mesh.name = source.name + "_skinned";
-                mesh.MarkDynamic();
-                filter.sharedMesh = mesh;
+                MeshRenderer sourceRenderer = filter.GetComponent<MeshRenderer>();
+                Material[] sourceMaterials = sourceRenderer != null
+                    ? sourceRenderer.sharedMaterials
+                    : null;
 
-                Vector3[] local = source.vertices;
-                var restWorld = new Vector3[local.Length];
-                Matrix4x4 localToWorld = filter.transform.localToWorldMatrix;
+                Matrix4x4 toRoot = worldToRoot * filter.transform.localToWorldMatrix;
+                Vector3[] sourceVertices = source.vertices;
+                Vector3[] sourceNormals = source.normals;
+                Vector2[] sourceUvs = source.uv;
+                bool hasNormals = sourceNormals.Length == sourceVertices.Length;
+                bool hasUvs = sourceUvs.Length == sourceVertices.Length;
 
-                for (int v = 0; v < local.Length; v++)
-                    restWorld[v] = localToWorld.MultiplyPoint3x4(local[v]);
+                int baseVertex = vertices.Count;
 
-                var indices = new int[local.Length][];
-                var weights = new float[local.Length][];
-
-                for (int v = 0; v < local.Length; v++)
+                for (int v = 0; v < sourceVertices.Length; v++)
                 {
-                    FindNearestNodes(restWorld[v], influences, out indices[v], out weights[v]);
+                    vertices.Add(toRoot.MultiplyPoint3x4(sourceVertices[v]));
+                    normals.Add(hasNormals
+                        ? toRoot.MultiplyVector(sourceNormals[v]).normalized
+                        : Vector3.up);
+                    uvs.Add(hasUvs ? sourceUvs[v] : Vector2.zero);
                 }
 
-                _bindings.Add(new MeshBinding
+                int subMeshCount = source.subMeshCount;
+                for (int sub = 0; sub < subMeshCount; sub++)
                 {
-                    Mesh = mesh,
-                    WorldToLocal = filter.transform.worldToLocalMatrix,
-                    RestWorld = restWorld,
-                    Indices = indices,
-                    Weights = weights,
-                    Vertices = new Vector3[local.Length],
-                });
+                    Material material = sourceMaterials != null &&
+                                         sub < sourceMaterials.Length
+                        ? sourceMaterials[sub]
+                        : null;
 
-                _vertexCount += local.Length;
+                    if (material == null)
+                        continue;
+
+                    int materialIndex = FindOrAddMaterial(materials, triangles, material);
+                    int[] sourceTriangles = source.GetTriangles(sub);
+                    List<int> target = triangles[materialIndex];
+
+                    for (int t = 0; t < sourceTriangles.Length; t++)
+                        target.Add(baseVertex + sourceTriangles[t]);
+                }
             }
 
-            IsInitialized = _bindings.Count > 0;
+            if (vertices.Count == 0 || materials.Count == 0)
+                return;
+
+            var mesh = new Mesh
+            {
+                name = "MistralSkinned",
+                indexFormat = vertices.Count > 65000
+                    ? IndexFormat.UInt32
+                    : IndexFormat.UInt16,
+            };
+            mesh.MarkDynamic();
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.subMeshCount = materials.Count;
+
+            for (int i = 0; i < materials.Count; i++)
+                mesh.SetTriangles(triangles[i], i, false);
+
+            mesh.RecalculateBounds();
+
+            var skinnedObject = new GameObject("SkinnedBody");
+            skinnedObject.transform.SetParent(transform, false);
+
+            var skinnedFilter = skinnedObject.AddComponent<MeshFilter>();
+            skinnedFilter.sharedMesh = mesh;
+
+            var skinnedRenderer = skinnedObject.AddComponent<MeshRenderer>();
+            skinnedRenderer.sharedMaterials = materials.ToArray();
+
+            var localVertices = vertices.ToArray();
+            var restWorld = new Vector3[localVertices.Length];
+            for (int v = 0; v < localVertices.Length; v++)
+                restWorld[v] = transform.TransformPoint(localVertices[v]);
+
+            int influences = Mathf.Clamp(MaxInfluences, 1, 8);
+            var indices = new int[localVertices.Length][];
+            var weights = new float[localVertices.Length][];
+
+            for (int v = 0; v < localVertices.Length; v++)
+                FindNearestNodes(restWorld[v], influences, out indices[v], out weights[v]);
+
+            _bindings.Add(new MeshBinding
+            {
+                Mesh = mesh,
+                WorldToLocal = worldToRoot,
+                RestLocal = localVertices,
+                Indices = indices,
+                Weights = weights,
+                Vertices = new Vector3[localVertices.Length],
+            });
+
+            _vertexCount = localVertices.Length;
+
+            // Les sous-objets d'origine ne servent plus : le mesh combiné les
+            // remplace. On garde le GameObject "MistralModel" parent.
+            for (int f = 0; f < filters.Length; f++)
+            {
+                if (filters[f] != null)
+                    Destroy(filters[f].gameObject);
+            }
+        }
+
+        private static int FindOrAddMaterial(
+            List<Material> materials,
+            List<List<int>> triangles,
+            Material material)
+        {
+            for (int i = 0; i < materials.Count; i++)
+            {
+                if (ReferenceEquals(materials[i], material))
+                    return i;
+            }
+
+            materials.Add(material);
+            triangles.Add(new List<int>());
+            return materials.Count - 1;
         }
 
         public void Apply()
@@ -104,30 +211,48 @@ namespace BeamMG.Runtime.Vehicle
             if (!IsInitialized || World == null)
                 return;
 
+            for (int n = 0; n < _nodeRest.Length; n++)
+                _nodeDisplacements[n] = Vector3.zero;
+
             for (int b = 0; b < _bindings.Count; b++)
             {
                 MeshBinding binding = _bindings[b];
 
-                for (int v = 0; v < binding.RestWorld.Length; v++)
+                for (int n = 0; n < _nodeRest.Length; n++)
+                {
+                    Vector3 localPosition = binding.WorldToLocal.MultiplyPoint3x4(
+                        ToVector3(World.Nodes[n].Position));
+                    _nodeDisplacements[n] = localPosition - _nodeRestLocal[n];
+                }
+
+                Vector3 min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+                Vector3 max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+
+                for (int v = 0; v < binding.RestLocal.Length; v++)
                 {
                     Vector3 displacement = Vector3.zero;
                     int[] indices = binding.Indices[v];
                     float[] weights = binding.Weights[v];
 
                     for (int k = 0; k < indices.Length; k++)
-                    {
-                        int node = indices[k];
-                        Vector3 nodeDisplacement =
-                            ToVector3(World.Nodes[node].Position) - _nodeRest[node];
-                        displacement += nodeDisplacement * weights[k];
-                    }
+                        displacement += _nodeDisplacements[indices[k]] * weights[k];
 
-                    Vector3 world = binding.RestWorld[v] + displacement;
-                    binding.Vertices[v] = binding.WorldToLocal.MultiplyPoint3x4(world);
+                    Vector3 local = binding.RestLocal[v] + displacement;
+                    binding.Vertices[v] = local;
+
+                    min = Vector3.Min(min, local);
+                    max = Vector3.Max(max, local);
                 }
 
-                binding.Mesh.vertices = binding.Vertices;
-                binding.Mesh.RecalculateBounds();
+                binding.Mesh.SetVertices(binding.Vertices);
+
+                Vector3 size = max - min;
+                binding.Mesh.bounds = new Bounds(
+                    (min + max) * 0.5f,
+                    new Vector3(
+                        Mathf.Max(0.1f, size.x),
+                        Mathf.Max(0.1f, size.y),
+                        Mathf.Max(0.1f, size.z)));
 
                 if (_frame % Mathf.Max(1, NormalUpdateEvery) == 0)
                     binding.Mesh.RecalculateNormals();
@@ -199,7 +324,7 @@ namespace BeamMG.Runtime.Vehicle
         {
             public Mesh Mesh;
             public Matrix4x4 WorldToLocal;
-            public Vector3[] RestWorld;
+            public Vector3[] RestLocal;
             public int[][] Indices;
             public float[][] Weights;
             public Vector3[] Vertices;
