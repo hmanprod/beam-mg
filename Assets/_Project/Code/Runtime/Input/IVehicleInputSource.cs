@@ -6,5 +6,6 @@ namespace BeamMG.Runtime.Input
         float Throttle { get; }
         float Steering { get; }
         float Brake { get; }
+        float Handbrake { get; }
     }
 }

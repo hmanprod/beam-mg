@@ -24,6 +24,10 @@ namespace BeamMG.Simulation.SoftBody
         private Float3 _nodeBoundsMax;
         private bool[] _wallContact = new bool[64];
         private Float3[] _wallNormal = new Float3[64];
+        private float[] _wallFriction = new float[64];
+        private float[] _wallRestitution = new float[64];
+        private float[] _wallPenetration = new float[64];
+        private Float3[] _preSolveVelocity = new Float3[64];
         private int _nodeCount;
         private int _beamCount;
 
@@ -192,7 +196,12 @@ namespace BeamMG.Simulation.SoftBody
             return true;
         }
 
-        public int AddNode(Float3 position, float mass, float radius = 0.05f, float friction = 1f)
+        public int AddNode(
+            Float3 position,
+            float mass,
+            float radius = 0.05f,
+            float friction = 1f,
+            bool collision = true)
         {
             EnsureNodeCapacity(_nodeCount + 1);
 
@@ -204,6 +213,7 @@ namespace BeamMG.Simulation.SoftBody
                 InverseMass = mass > 0f ? 1f / mass : 0f,
                 Radius = Math.Max(0f, radius),
                 Friction = Clamp01(friction),
+                Collision = collision,
             };
             _grounded[_nodeCount] = false;
             return _nodeCount++;
@@ -271,6 +281,7 @@ namespace BeamMG.Simulation.SoftBody
             {
                 Array.Clear(_maxStrain, 0, _beamCount);
                 Array.Clear(_wallContact, 0, _nodeCount);
+                Array.Clear(_wallPenetration, 0, _nodeCount);
 
                 Integrate(dt);
                 CaptureStrains();
@@ -306,6 +317,7 @@ namespace BeamMG.Simulation.SoftBody
 
                 node.Velocity += (Gravity + _forces[i] * node.InverseMass) * dt;
                 node.Velocity *= damping;
+                _preSolveVelocity[i] = node.Velocity;
                 node.PreviousPosition = node.Position;
                 node.Position += node.Velocity * dt;
             }
@@ -365,7 +377,7 @@ namespace BeamMG.Simulation.SoftBody
             for (int i = 0; i < _nodeCount; i++)
             {
                 ref SoftBodyNode node = ref _nodes[i];
-                if (node.IsStatic)
+                if (node.IsStatic || !node.Collision)
                     continue;
 
                 float minY = GroundHeight + node.Radius;
@@ -456,7 +468,7 @@ namespace BeamMG.Simulation.SoftBody
             for (int i = 0; i < _nodeCount; i++)
             {
                 ref SoftBodyNode node = ref _nodes[i];
-                if (node.IsStatic)
+                if (node.IsStatic || !node.Collision)
                     continue;
 
                 float radius = node.Radius;
@@ -523,6 +535,9 @@ namespace BeamMG.Simulation.SoftBody
                     node.Position += normal * penetration;
                     _wallContact[i] = true;
                     _wallNormal[i] = normal;
+                    _wallFriction[i] = box.Friction;
+                    _wallRestitution[i] = box.Restitution;
+                    _wallPenetration[i] = MathF.Max(_wallPenetration[i], penetration);
                 }
             }
         }
@@ -535,7 +550,7 @@ namespace BeamMG.Simulation.SoftBody
             for (int i = 0; i < _nodeCount; i++)
             {
                 ref SoftBodyNode node = ref _nodes[i];
-                if (node.IsStatic)
+                if (node.IsStatic || !node.Collision)
                     continue;
 
                 float nodeRadius = node.Radius;
@@ -617,6 +632,9 @@ namespace BeamMG.Simulation.SoftBody
                     node.Position += normal * penetration;
                     _wallContact[i] = true;
                     _wallNormal[i] = normal;
+                    _wallFriction[i] = cylinder.Friction;
+                    _wallRestitution[i] = cylinder.Restitution;
+                    _wallPenetration[i] = MathF.Max(_wallPenetration[i], penetration);
                 }
             }
         }
@@ -640,11 +658,48 @@ namespace BeamMG.Simulation.SoftBody
                 if (_wallContact[i])
                 {
                     Float3 normal = _wallNormal[i];
-                    float normalSpeed = Float3.Dot(velocity, normal);
-                    if (normalSpeed < 0f)
-                        velocity -= normal * normalSpeed;
+                    float preNormal = Float3.Dot(_preSolveVelocity[i], normal);
+                    float postNormal = Float3.Dot(velocity, normal);
+                    float normalBudget = 0f;
 
-                    velocity *= 0.98f;
+                    if (preNormal < 0f)
+                    {
+                        // Rebond sur la vitesse normale d'avant résolution
+                        // (la projection de position, elle, annule la vitesse).
+                        float restitution = Clamp01(_wallRestitution[i]);
+                        float bounce = MathF.Abs(preNormal) > 0.5f
+                            ? restitution
+                            : 0f;
+                        velocity -= normal * postNormal;
+                        velocity += normal * (-preNormal * bounce);
+                        normalBudget = MathF.Max(
+                            MathF.Abs(preNormal),
+                            _wallPenetration[i] / MathF.Max(dt, 1e-5f));
+                    }
+                    else if (postNormal < 0f)
+                    {
+                        velocity -= normal * postNormal;
+                        normalBudget = MathF.Abs(postNormal) +
+                                       _wallPenetration[i] / MathF.Max(dt, 1e-5f);
+                    }
+
+                    // Friction de Coulomb simplifiée : l'impulsion tangentielle
+                    // est plafonnée à mu * impulsion normale.
+                    if (normalBudget > 0f)
+                    {
+                        Float3 normalVelocity = normal * Float3.Dot(velocity, normal);
+                        Float3 tangent = velocity - normalVelocity;
+                        float tangentSpeed = tangent.Magnitude;
+                        if (tangentSpeed > 1e-5f)
+                        {
+                            float friction = Clamp01(_wallFriction[i]);
+                            float maxDelta = friction * normalBudget;
+                            float scale = MathF.Max(0f, 1f - maxDelta / tangentSpeed);
+                            velocity = normalVelocity + tangent * scale;
+                        }
+                    }
+
+                    velocity *= 0.995f;
                 }
 
                 if (velocity.SqrMagnitude > maxSpeedSq)
@@ -771,6 +826,10 @@ namespace BeamMG.Simulation.SoftBody
             Array.Resize(ref _forces, size);
             Array.Resize(ref _wallContact, size);
             Array.Resize(ref _wallNormal, size);
+            Array.Resize(ref _wallFriction, size);
+            Array.Resize(ref _wallRestitution, size);
+            Array.Resize(ref _wallPenetration, size);
+            Array.Resize(ref _preSolveVelocity, size);
         }
 
         private void EnsureBeamCapacity(int required)

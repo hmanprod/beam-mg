@@ -11,6 +11,7 @@ namespace BeamMG.Runtime.Testing
         public float Throttle = 1f;
         public float Steering;
         public float Brake;
+        public float Handbrake;
         public float CaptureAtSeconds = 1f;
         public int CaptureWidth = 1280;
         public int CaptureHeight = 720;

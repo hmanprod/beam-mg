@@ -234,7 +234,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 - Tests PlayMode : scène `TestMap` + scénario `VehicleScenarioRunner`
   (accélération, captures PNG, rapport JSON).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (23 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (30 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -292,17 +292,20 @@ Détail, estimations et risques : `docs/ETUDE.md`.
 
 État au 2026-12-14 : spike solveur, véhicule prototype, scène de test,
 **Mistral local**, **skinning mesh**, **modèle pneu pic/glissement + ABS/TC**,
-**collisions cylindriques** et **MCP Unity CLI** validés (23 tests EditMode +
-2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**, véhicule 75 nodes à
-3,25 ms managé, Mistral 148 nodes / 783 beams, capture MCP 58 km/h 4/4,
-arrêt complet au frein, voiture bloquée net par un poteau). Le contrôleur
-simule en **pas fixe 1/60** et le spawn Mistral est à hauteur de repos.
+**collisions cylindriques avec friction/restitution**, **frein à main**,
+**audio procédural moteur + grincement** et **MCP Unity CLI** validés
+(30 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes / 783 beams, capture MCP
+90 km/h 4/4, arrêt complet au frein, voiture bloquée par un poteau). Le
+contrôleur simule en **pas fixe 1/60** et le spawn Mistral est à hauteur de
+repos. Les flags `collision`/`friction` des nodes JBeam sont importés
+(136 nodes collisionnables sur 148).
 Le HUD mesure **FPS / frame / physique / visuel** : après broad-phase des
 colliders et passage à 6 sous-pas / 4 itérations, la Mistral tient **~60 FPS**
 en éditeur (physique **4,2–5,0 ms**, visuel **3,4–3,7 ms**). Le skinner fusionne
 les **45 sous-objets en un seul mesh** (17 matériaux en submeshes) et met en
 cache les déplacements de nodes. Aucun asset BeamNG n'est commité. Prochaine
-étape : différentiel/boîte, dégâts de suspension.
+étape : différentiel/boîte, dégâts de suspension, collisions véhicule-véhicule.
 
 ## 13. Références
 

@@ -405,5 +405,112 @@ namespace BeamMG.Tests.SoftBody
                 "la roue ne détecte pas le dessus du prop");
             Assert.That(normal.Y, Is.GreaterThan(0.9f));
         }
+
+        [Test]
+        public void StaticBox_RestitutionBouncesNode()
+        {
+            float BounceHeight(float restitution)
+            {
+                var world = new SoftBodyWorld
+                {
+                    Gravity = new Float3(0f, -9.81f, 0f),
+                    Substeps = 4,
+                    Iterations = 8,
+                    GroundHeight = -10f,
+                };
+
+                world.AddStaticBox(
+                    new Float3(0f, 0.5f, 0f),
+                    new Float3(1f, 0.5f, 1f),
+                    new Float3(1f, 0f, 0f),
+                    new Float3(0f, 1f, 0f),
+                    new Float3(0f, 0f, 1f),
+                    0.6f,
+                    restitution);
+
+                int node = world.AddNode(new Float3(0f, 3f, 0f), 1f, 0.1f);
+                int hitStep = -1;
+                float maxAfter = 0f;
+
+                for (int i = 0; i < 300; i++)
+                {
+                    world.Step(1f / 60f);
+                    float y = world.Nodes[node].Position.Y;
+                    if (hitStep < 0 && y < 1.12f)
+                        hitStep = i;
+                    if (hitStep >= 0 && i > hitStep + 2)
+                        maxAfter = MathF.Max(maxAfter, y);
+                }
+
+                return maxAfter;
+            }
+
+            float softBounce = BounceHeight(0f);
+            float hardBounce = BounceHeight(0.8f);
+
+            Assert.That(softBounce, Is.LessThan(1.3f), "la boîte rebondit sans restitution");
+            Assert.That(hardBounce, Is.GreaterThan(1.8f),
+                "la restitution ne renvoie pas le node");
+        }
+
+        [Test]
+        public void StaticBox_FrictionSlowsSlidingNode()
+        {
+            float SlideDistance(float friction)
+            {
+                var world = new SoftBodyWorld
+                {
+                    Gravity = new Float3(9.81f, 0f, 0f),
+                    Substeps = 4,
+                    Iterations = 8,
+                    GroundHeight = -100f,
+                };
+
+                world.AddStaticBox(
+                    new Float3(0.5f, 0f, 0f),
+                    new Float3(0.5f, 5f, 5f),
+                    new Float3(1f, 0f, 0f),
+                    new Float3(0f, 1f, 0f),
+                    new Float3(0f, 0f, 1f),
+                    friction);
+
+                int node = world.AddNode(new Float3(-0.6f, 0f, 0f), 1f, 0.1f);
+                world.NodeAt(node).Velocity = new Float3(0f, 0f, 5f);
+
+                for (int i = 0; i < 60; i++)
+                    world.Step(1f / 60f);
+
+                return world.Nodes[node].Position.Z;
+            }
+
+            float freeSlide = SlideDistance(0f);
+            float grippedSlide = SlideDistance(1f);
+
+            Assert.That(grippedSlide, Is.LessThan(freeSlide * 0.6f),
+                "la friction ne ralentit pas le glissement contre le mur");
+        }
+
+        [Test]
+        public void Node_WithoutCollisionFallsThroughGround()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = new Float3(0f, -9.81f, 0f),
+                Substeps = 4,
+                Iterations = 4,
+                GroundHeight = 0f,
+            };
+
+            int ghost = world.AddNode(new Float3(0f, 2f, 0f), 1f, 0.1f, 1f, collision: false);
+            int solid = world.AddNode(new Float3(1f, 2f, 0f), 1f, 0.1f, 1f, collision: true);
+
+            for (int i = 0; i < 90; i++)
+                world.Step(1f / 60f);
+
+            Assert.That(world.Nodes[ghost].Position.Y, Is.LessThan(-1f),
+                "un node collision=false ne devrait pas collisionner");
+            Assert.That(world.Nodes[solid].Position.Y, Is.GreaterThan(0.05f),
+                "un node collision=true est passé sous le sol");
+        }
     }
 }

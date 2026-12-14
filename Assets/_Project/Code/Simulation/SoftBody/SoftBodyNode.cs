@@ -16,6 +16,9 @@ namespace BeamMG.Simulation.SoftBody
         /// <summary>Coefficient de friction locale (0..1).</summary>
         public float Friction;
 
+        /// <summary>Drapeau collision (false = node structurel seulement, comme BeamNG).</summary>
+        public bool Collision;
+
         public bool IsStatic => InverseMass <= 0f;
 
         public float Mass => InverseMass > 0f ? 1f / InverseMass : 0f;

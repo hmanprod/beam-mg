@@ -296,8 +296,9 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 23/23 verts + 2 PlayMode |
-| Collisions statiques | murs, rampes, barrières (`SoftBodyBox`) et poteaux/pneus/cônes (`SoftBodyCylinder`) |
+| Tests EditMode | 30/30 verts + 2 PlayMode |
+| Collisions statiques | boîtes et cylindres avec friction de Coulomb et restitution ; nodes sans collision ignorés |
+| Audio | procédural : boucle moteur + grincement de pneus (pas d'asset externe) |
 
 Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),
 `Assets/_Project/Code/Burst/SoftBody/` (job Burst), tests dans
@@ -322,10 +323,11 @@ tourne. Reste la map de test, le rendu et le réglage du ressenti. Pour 400 node
 
 ## 2.4 Audio
 
-- Moteur : boucle multicouche par plage de régime, pitch piloté par le régime.
-- Pneus : roulage + glisse, volume/fréquence selon le slip.
-- Impacts : échantillons déclenchés par l'impulsion de collision, avec limiteur.
-- Ambiance : ville, vent, circulation.
+- **Implémenté (procédural, prototype)** : boucle moteur synthétisée (pitch et
+  volume selon vitesse/gaz) + grincement de pneus (bruit + tonalité aiguë
+  pilotés par le slip et le frein à main). Aucun asset externe.
+- **À venir** : boucle multicouche par plage de régime, bruit de roulage séparé,
+  impacts échantillonnés, ambiance (ville, vent, circulation).
 - FMOD si le nombre d'événements dépasse ce que l'audio Unity gère proprement.
 
 ## 2.5 Outils et modding
@@ -587,8 +589,8 @@ bâtiments, trottoirs, ponts et exporte heightmap/GeoJSON. Voir
 
 **Implémentation** : le greybox est généré par `TestMapBootstrap` dans la scène
 `Assets/_Project/Scenes/TestMap.unity` (menu `beam-mg/Build Test Map Scene`).
-Le véhicule se conduit à la manette ou au clavier (WASD, R = reset), avec caméra
-de poursuite et HUD. Les murs, rampes et barrières sont des boîtes statiques
+Le véhicule se conduit à la manette ou au clavier (WASD, Espace = frein à main,
+R = reset), avec caméra de poursuite et HUD. Les murs, rampes et barrières sont des boîtes statiques
 (`SoftBodyBox`) ; les poteaux, piles de pneus et cônes sont des cylindres
 statiques (`SoftBodyCylinder`) que la caisse ne traverse pas. Les roues peuvent
 rouler sur les cylindres bas (cônes, pneus) via l'échantillonnage de support.

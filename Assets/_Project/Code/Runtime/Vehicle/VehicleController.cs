@@ -71,6 +71,11 @@ namespace BeamMG.Runtime.Vehicle
             RegisterStaticColliders();
             TryLoadMistralModel();
 
+            var audio = GetComponent<VehicleAudio>();
+            if (audio == null)
+                audio = gameObject.AddComponent<VehicleAudio>();
+            audio.Initialize(vehicle);
+
             UpdateVisuals();
         }
 
@@ -156,6 +161,7 @@ namespace BeamMG.Runtime.Vehicle
                 Vehicle.Throttle = Mathf.Clamp01(InputSource.Throttle);
                 Vehicle.Steering = Mathf.Clamp(InputSource.Steering, -1f, 1f);
                 Vehicle.Brake = Mathf.Clamp01(InputSource.Brake);
+                Vehicle.Handbrake = Mathf.Clamp01(InputSource.Handbrake);
             }
 
             Vehicle.Step(deltaTime);
@@ -172,11 +178,13 @@ namespace BeamMG.Runtime.Vehicle
                 Vehicle.Throttle = Mathf.Clamp01(InputSource.Throttle);
                 Vehicle.Steering = Mathf.Clamp(InputSource.Steering, -1f, 1f);
                 Vehicle.Brake = Mathf.Clamp01(InputSource.Brake);
+                Vehicle.Handbrake = Mathf.Clamp01(InputSource.Handbrake);
                 return;
             }
 
             float throttle = 0f;
             float brake = 0f;
+            float handbrake = 0f;
             float steer = 0f;
 
             Keyboard keyboard = Keyboard.current;
@@ -191,7 +199,7 @@ namespace BeamMG.Runtime.Vehicle
                 if (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed)
                     steer += 1f;
                 if (keyboard.spaceKey.isPressed)
-                    brake = 1f;
+                    handbrake = 1f;
                 if (keyboard.rKey.wasPressedThisFrame)
                     ResetVehicle();
             }
@@ -202,12 +210,15 @@ namespace BeamMG.Runtime.Vehicle
                 steer += gamepad.leftStick.ReadValue().x;
                 throttle += gamepad.rightTrigger.ReadValue();
                 brake += gamepad.leftTrigger.ReadValue();
+                if (gamepad.rightShoulder.isPressed)
+                    handbrake = 1f;
                 if (gamepad.buttonSouth.wasPressedThisFrame)
                     ResetVehicle();
             }
 
             Vehicle.Throttle = Mathf.Clamp01(throttle);
             Vehicle.Brake = Mathf.Clamp01(brake);
+            Vehicle.Handbrake = Mathf.Clamp01(handbrake);
             Vehicle.Steering = Mathf.Clamp(steer, -1f, 1f);
         }
 
@@ -442,11 +453,11 @@ namespace BeamMG.Runtime.Vehicle
             }
 
             float speedKmh = Mathf.Abs(Vehicle.Speed) * 3.6f;
-            GUI.Box(new Rect(12f, 12f, 300f, 158f), "beam-mg — prototype");
-            GUI.Label(new Rect(24f, 38f, 276f, 20f), $"Vitesse : {speedKmh:0} km/h");
-            GUI.Label(new Rect(24f, 58f, 276f, 20f), $"Roues au sol : {grounded}/4");
-            GUI.Label(new Rect(24f, 78f, 276f, 20f),
-                $"Gaz {Vehicle.Throttle:0.0} · Frein {Vehicle.Brake:0.0} · Direction {Vehicle.Steering:0.0}");
+            GUI.Box(new Rect(12f, 12f, 360f, 158f), "beam-mg — prototype");
+            GUI.Label(new Rect(24f, 38f, 336f, 20f), $"Vitesse : {speedKmh:0} km/h");
+            GUI.Label(new Rect(24f, 58f, 336f, 20f), $"Roues au sol : {grounded}/4");
+            GUI.Label(new Rect(24f, 78f, 336f, 20f),
+                $"Gaz {Vehicle.Throttle:0.0} · Frein {Vehicle.Brake:0.0} · Main {Vehicle.Handbrake:0.0} · Direction {Vehicle.Steering:0.0}");
 
             Color previousColor = GUI.color;
             GUI.color = _fps >= 55f
@@ -454,11 +465,12 @@ namespace BeamMG.Runtime.Vehicle
                 : _fps >= 40f
                     ? new Color(1f, 0.9f, 0.45f)
                     : new Color(1f, 0.55f, 0.45f);
-            GUI.Label(new Rect(24f, 98f, 276f, 20f), _fpsText);
+            GUI.Label(new Rect(24f, 98f, 336f, 20f), _fpsText);
             GUI.color = previousColor;
 
-            GUI.Label(new Rect(24f, 118f, 276f, 20f), _profilingText);
-            GUI.Label(new Rect(24f, 138f, 276f, 20f), "WASD / manette · R = reset");
+            GUI.Label(new Rect(24f, 118f, 336f, 20f), _profilingText);
+            GUI.Label(new Rect(24f, 138f, 336f, 20f),
+                "WASD / manette · Espace = frein à main · R = reset");
         }
     }
 }

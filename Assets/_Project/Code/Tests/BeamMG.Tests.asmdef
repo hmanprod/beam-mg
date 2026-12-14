@@ -4,6 +4,7 @@
     "references": [
         "BeamMG.Simulation",
         "BeamMG.Simulation.Burst",
+        "BeamMG.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

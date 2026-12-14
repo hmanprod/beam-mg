@@ -70,7 +70,11 @@ namespace BeamMG.Runtime.Testing
                 if (time < scenario.SettleSeconds)
                     input.Set(0f, 0f, 0f);
                 else
-                    input.Set(scenario.Throttle, scenario.Steering, scenario.Brake);
+                    input.Set(
+                        scenario.Throttle,
+                        scenario.Steering,
+                        scenario.Brake,
+                        scenario.Handbrake);
 
                 Controller.SimulateStep(dt);
 

@@ -10,6 +10,7 @@ namespace BeamMG.Runtime.Input
         public float Throttle;
         public float Steering;
         public float Brake;
+        public float Handbrake;
     }
 
     /// <summary>Entrées interpolées à partir de keyframes (scénarios JSON).</summary>
@@ -20,12 +21,13 @@ namespace BeamMG.Runtime.Input
         public float Throttle { get; private set; }
         public float Steering { get; private set; }
         public float Brake { get; private set; }
+        public float Handbrake { get; private set; }
 
         public void SetTime(float time)
         {
             if (Keyframes == null || Keyframes.Length == 0)
             {
-                Throttle = Steering = Brake = 0f;
+                Throttle = Steering = Brake = Handbrake = 0f;
                 return;
             }
 
@@ -46,6 +48,7 @@ namespace BeamMG.Runtime.Input
                     Throttle = Mathf.Lerp(previous.Throttle, next.Throttle, t);
                     Steering = Mathf.Lerp(previous.Steering, next.Steering, t);
                     Brake = Mathf.Lerp(previous.Brake, next.Brake, t);
+                    Handbrake = Mathf.Lerp(previous.Handbrake, next.Handbrake, t);
                     return;
                 }
 
@@ -60,6 +63,7 @@ namespace BeamMG.Runtime.Input
             Throttle = frame.Throttle;
             Steering = frame.Steering;
             Brake = frame.Brake;
+            Handbrake = frame.Handbrake;
         }
     }
 }

@@ -27,6 +27,8 @@ namespace BeamMG.Simulation.Vehicle
         public float Z;
         public float Mass;
         public float Radius;
+        public bool Collision = true;
+        public float Friction = 1f;
     }
 
     [Serializable]

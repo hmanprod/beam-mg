@@ -20,6 +20,7 @@ namespace BeamMG.Simulation.Vehicle
         public float Throttle;
         public float Brake;
         public float Steering;
+        public float Handbrake;
 
         // Suspension.
         public float RestLength = 0.45f;
@@ -56,6 +57,7 @@ namespace BeamMG.Simulation.Vehicle
         // Groupe motopropulseur simplifié.
         public float MaxDriveForce = 7000f;
         public float MaxBrakeForce = 16000f;
+        public float MaxHandbrakeForce = 24000f;
         public float MaxSteerAngle = 0.5f;
 
         private float _totalMass;
@@ -179,6 +181,7 @@ namespace BeamMG.Simulation.Vehicle
             Throttle = 0f;
             Brake = 0f;
             Steering = 0f;
+            Handbrake = 0f;
             RefreshWheelGeometry();
         }
 
@@ -190,6 +193,7 @@ namespace BeamMG.Simulation.Vehicle
             Throttle = Clamp01(Throttle);
             Brake = Clamp01(Brake);
             Steering = Clamp(Steering, -1f, 1f);
+            Handbrake = Clamp01(Handbrake);
 
             World.ClearForces();
             UpdateAxes();
@@ -264,6 +268,10 @@ namespace BeamMG.Simulation.Vehicle
             driveTorque *= torqueCurve;
 
             float brakeTorque = Brake * MaxBrakeForce * radius / Math.Max(1, Wheels.Length);
+            bool isRear = !wheel.IsFront;
+            float handbrakeTorque = isRear
+                ? Handbrake * MaxHandbrakeForce * radius / 2f
+                : 0f;
             Float3 wheelCenter = ComputeWheelCenter(wheel, 0f);
             World.TrySampleSupport(wheelCenter, out Float3 supportPoint, out Float3 normal);
 
@@ -271,7 +279,9 @@ namespace BeamMG.Simulation.Vehicle
 
             if (penetration <= 0f)
             {
-                float freeTorque = driveTorque - SmoothBrakeTorque(brakeTorque, wheel.AngularVelocity);
+                float freeTorque = driveTorque
+                                   - SmoothBrakeTorque(brakeTorque, wheel.AngularVelocity)
+                                   - SmoothBrakeTorque(handbrakeTorque, wheel.AngularVelocity);
 
                 wheel.AngularVelocity += freeTorque / WheelInertia * deltaTime;
                 wheel.AngularVelocity = Clamp(
@@ -357,6 +367,11 @@ namespace BeamMG.Simulation.Vehicle
                 PeakSlipAngle,
                 SlidingSlipAngle);
 
+            // Frein à main : l'arrière bloqué perd une partie de son adhérence
+            // latérale, ce qui permet de faire pivoter la voiture.
+            if (isRear && Handbrake > 0.01f)
+                lateralForce *= 1f - 0.65f * Handbrake;
+
             // Ellipse de friction : la force combinée ne dépasse pas maxFriction.
             float forceMagnitude = MathF.Sqrt(
                 longitudinalForce * longitudinalForce +
@@ -372,10 +387,13 @@ namespace BeamMG.Simulation.Vehicle
             float absScale = ComputeAbsScale(slipRatio);
             float appliedBrakeTorque =
                 SmoothBrakeTorque(brakeTorque, wheel.AngularVelocity) * absScale;
+            float appliedHandbrakeTorque =
+                SmoothBrakeTorque(handbrakeTorque, wheel.AngularVelocity);
             float rollingTorque = RollingResistance * normalForce * radius
                                   * SmoothBrakeTorque(1f, wheel.AngularVelocity);
             float netTorque = driveTorque
                               - appliedBrakeTorque
+                              - appliedHandbrakeTorque
                               - longitudinalForce * radius
                               - rollingTorque;
 
@@ -394,7 +412,7 @@ namespace BeamMG.Simulation.Vehicle
                 -MaxWheelAngularVelocity,
                 MaxWheelAngularVelocity);
 
-            if (Brake > 0.01f &&
+            if ((Brake > 0.01f || (isRear && Handbrake > 0.01f)) &&
                 MathF.Abs(wheel.AngularVelocity) < 0.5f &&
                 MathF.Abs(longitudinalSpeed) < 0.5f)
             {
@@ -505,13 +523,31 @@ namespace BeamMG.Simulation.Vehicle
 
             var world = new SoftBodyWorld();
 
+            // Les anciennes définitions n'avaient ni Collision ni Friction :
+            // JsonUtility les laisse alors à false/0 pour tous les nodes.
+            bool legacyCollisionDefaults = true;
+            for (int i = 0; i < definition.Nodes.Length; i++)
+            {
+                if (definition.Nodes[i].Collision || definition.Nodes[i].Friction != 0f)
+                {
+                    legacyCollisionDefaults = false;
+                    break;
+                }
+            }
+
             for (int i = 0; i < definition.Nodes.Length; i++)
             {
                 VehicleNodeDefinition node = definition.Nodes[i];
+                float friction = legacyCollisionDefaults || node.Friction <= 0f
+                    ? 1f
+                    : node.Friction;
+                bool collision = legacyCollisionDefaults || node.Collision;
                 world.AddNode(
                     center + new Float3(node.X, node.Y, node.Z),
                     node.Mass,
-                    node.Radius > 0f ? node.Radius : 0.05f);
+                    node.Radius > 0f ? node.Radius : 0.05f,
+                    friction,
+                    collision);
             }
 
             if (definition.Beams != null)

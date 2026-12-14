@@ -143,6 +143,54 @@ namespace BeamMG.Tests.Vehicle
         }
 
         [Test]
+        public void Vehicle_HandbrakeSlowsAndLocksRearWheels()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.Throttle = 1f;
+            for (int i = 0; i < 180; i++)
+                vehicle.Step(1f / 60f);
+
+            float speedBefore = vehicle.Speed;
+            Assert.That(speedBefore, Is.GreaterThan(5f));
+
+            vehicle.Throttle = 0f;
+            vehicle.Brake = 0f;
+            vehicle.Handbrake = 1f;
+
+            for (int i = 0; i < 45; i++)
+                vehicle.Step(1f / 60f);
+
+            Assert.That(AllFinite(vehicle), Is.True);
+            Assert.That(vehicle.Speed, Is.LessThan(speedBefore * 0.9f),
+                "le frein à main ne ralentit pas le véhicule");
+
+            int slidingRear = 0;
+            for (int i = 0; i < vehicle.Wheels.Length; i++)
+            {
+                Wheel wheel = vehicle.Wheels[i];
+                if (!wheel.IsFront && wheel.IsGrounded &&
+                    MathF.Abs(wheel.SlipRatio) > 0.25f)
+                    slidingRear++;
+            }
+
+            Assert.That(slidingRear, Is.GreaterThanOrEqualTo(1),
+                "les roues arrière ne se bloquent pas au frein à main");
+        }
+
+        [Test]
+        public void Vehicle_HandbrakeResetsWithVehicle()
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+            vehicle.Handbrake = 1f;
+            vehicle.Reset(new Float3(0f, 2f, 0f));
+            Assert.That(vehicle.Handbrake, Is.EqualTo(0f));
+        }
+
+        [Test]
         public void Vehicle_Steers()
         {
             SoftBodyVehicle vehicle = CreateVehicle();

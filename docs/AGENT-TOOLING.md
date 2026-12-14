@@ -67,7 +67,7 @@ ajoutée manuellement. Le serveur Unity CLI écoute en local uniquement.
 
 | Fichier | Rôle |
 |---|---|
-| `Runtime/Input/IVehicleInputSource.cs` | interface throttle/steering/brake |
+| `Runtime/Input/IVehicleInputSource.cs` | interface throttle/steering/brake/handbrake |
 | `Runtime/Input/ManualInputSource.cs` | commandes directes |
 | `Runtime/Input/ScriptedInputSource.cs` | keyframes interpolées |
 | `Runtime/Testing/VehicleScenario.cs` | scénario + rapport |
@@ -75,6 +75,7 @@ ajoutée manuellement. Le serveur Unity CLI écoute en local uniquement.
 | `Runtime/Testing/VehicleTelemetry.cs` | vitesse, position, roues, axes |
 | `Runtime/Testing/VehicleCaptureService.cs` | capture RenderTexture → PNG |
 | `Runtime/Vehicle/VehicleMeshSkinner.cs` | skinning mesh combiné ↔ nodes (4 influences) |
+| `Runtime/Vehicle/VehicleAudio.cs` | audio procédural moteur + grincement |
 
 Le skinning nécessite **Read/Write** sur l'OBJ local ; l'Editor script
 `MistralModelImportSettings` l'active automatiquement.
