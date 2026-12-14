@@ -782,14 +782,28 @@ namespace BeamMG.Simulation.Vehicle
                     if (restLength < 1e-4f)
                         continue;
 
+                    // JBeam : Strength ~ force de rupture, Spring ~ raideur.
+                    // On convertit en déformation de rupture approchée
+                    // Strength / (Spring * longueur) ; les beams à 1e12 sont
+                    // considérés comme incassables.
+                    float breakStrain = 10f;
+                    if (beam.Strength > 0f && beam.Strength < 1e11f)
+                    {
+                        breakStrain = beam.Spring > 0f
+                            ? Clamp(beam.Strength / (beam.Spring * restLength), 0.02f, 2f)
+                            : 0.6f;
+                    }
+
+                    float yieldStrain = MathF.Min(0.1f, breakStrain * 0.6f);
+
                     world.AddBeam(
                         beam.A,
                         beam.B,
                         restLength,
                         compliance: 0f,
                         damping: 0.05f,
-                        yieldStrain: 0.1f,
-                        breakStrain: 10f);
+                        yieldStrain: yieldStrain,
+                        breakStrain: breakStrain);
                 }
             }
 

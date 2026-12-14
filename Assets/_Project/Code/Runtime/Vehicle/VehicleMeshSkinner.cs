@@ -20,12 +20,19 @@ namespace BeamMG.Runtime.Vehicle
         public int NormalUpdateEvery = 15;
         public bool IsInitialized { get; private set; }
 
+        /// <summary>Nombre de composantes détachées du châssis principal.</summary>
+        public int DetachedPieceCount { get; private set; }
+        /// <summary>Nombre de vertices appartenant à des pièces détachées.</summary>
+        public int DetachedVertexCount { get; private set; }
+
         [SerializeField] private int _vertexCount;
 
         private Vector3[] _nodeRest;
         private Vector3[] _nodeRestLocal;
         private Vector3[] _nodeDisplacements;
         private readonly List<MeshBinding> _bindings = new List<MeshBinding>();
+        private readonly BeamPartition _partition = new BeamPartition();
+        private int _processedBrokenBeams = -1;
         private int _frame;
 
         public void Initialize(SoftBodyWorld world)
@@ -200,7 +207,11 @@ namespace BeamMG.Runtime.Vehicle
             for (int v = 0; v < localVertices.Length; v++)
                 FindNearestNodes(restWorld[v], influences, out indices[v], out weights[v]);
 
-            _bindings.Add(new MeshBinding
+            var subMeshTriangles = new int[materials.Count][];
+            for (int i = 0; i < materials.Count; i++)
+                subMeshTriangles[i] = triangles[i].ToArray();
+
+            var binding = new MeshBinding
             {
                 Mesh = mesh,
                 WorldToLocal = worldToRoot,
@@ -208,7 +219,15 @@ namespace BeamMG.Runtime.Vehicle
                 Indices = indices,
                 Weights = weights,
                 Vertices = new Vector3[localVertices.Length],
-            });
+                SubMeshTriangles = subMeshTriangles,
+                VertexPart = new int[localVertices.Length],
+            };
+            _bindings.Add(binding);
+
+            _partition.Recompute(world);
+            _processedBrokenBeams = world.BrokenBeamCount;
+            for (int i = 0; i < _bindings.Count; i++)
+                UpdateDetachedTopology(_bindings[i], rebuildTriangles: false);
 
             _vertexCount = localVertices.Length;
 
@@ -237,10 +256,108 @@ namespace BeamMG.Runtime.Vehicle
             return materials.Count - 1;
         }
 
+        private void UpdateDetachedTopology(MeshBinding binding, bool rebuildTriangles)
+        {
+            int vertexCount = binding.Indices.Length;
+            if (binding.VertexPart.Length != vertexCount)
+                binding.VertexPart = new int[vertexCount];
+
+            var detachedComponents = new HashSet<int>();
+            int detachedVertices = 0;
+
+            for (int v = 0; v < vertexCount; v++)
+            {
+                int[] indices = binding.Indices[v];
+                int primary = indices.Length > 0 ? indices[0] : -1;
+                int component = _partition.GetComponent(primary);
+                binding.VertexPart[v] = component;
+
+                if (component >= 0 && component != _partition.MainComponent)
+                {
+                    detachedComponents.Add(component);
+                    detachedVertices++;
+                }
+
+                if (!rebuildTriangles || component < 0)
+                    continue;
+
+                // Les influences hors composante sont retirées : la pièce
+                // détachée ne doit plus être tirée par le châssis.
+                float[] weights = binding.Weights[v];
+                float total = 0f;
+                for (int k = 0; k < indices.Length; k++)
+                {
+                    if (_partition.GetComponent(indices[k]) != component)
+                    {
+                        weights[k] = 0f;
+                    }
+                    else
+                    {
+                        total += weights[k];
+                    }
+                }
+
+                if (total > 1e-6f)
+                {
+                    for (int k = 0; k < weights.Length; k++)
+                        weights[k] /= total;
+                }
+                else
+                {
+                    for (int k = 0; k < weights.Length; k++)
+                        weights[k] = 0f;
+                    if (weights.Length > 0)
+                        weights[0] = 1f;
+                }
+            }
+
+            DetachedPieceCount = detachedComponents.Count;
+            DetachedVertexCount = detachedVertices;
+
+            if (!rebuildTriangles)
+                return;
+
+            // Les triangles qui reliaient deux composantes sont masqués :
+            // les morceaux se séparent visuellement sans élastique.
+            int subMeshCount = Mathf.Min(binding.Mesh.subMeshCount, binding.SubMeshTriangles.Length);
+            for (int s = 0; s < subMeshCount; s++)
+            {
+                int[] source = binding.SubMeshTriangles[s];
+                var visible = new List<int>(source.Length);
+                for (int t = 0; t + 2 < source.Length; t += 3)
+                {
+                    int a = source[t];
+                    int b = source[t + 1];
+                    int c = source[t + 2];
+                    int part = binding.VertexPart[a];
+                    if (part >= 0 &&
+                        binding.VertexPart[b] == part &&
+                        binding.VertexPart[c] == part)
+                    {
+                        visible.Add(a);
+                        visible.Add(b);
+                        visible.Add(c);
+                    }
+                }
+
+                binding.Mesh.SetTriangles(visible, s, false);
+            }
+
+            binding.Mesh.RecalculateBounds();
+        }
+
         public void Apply()
         {
             if (!IsInitialized || World == null)
                 return;
+
+            if (World.BrokenBeamCount != _processedBrokenBeams)
+            {
+                _processedBrokenBeams = World.BrokenBeamCount;
+                _partition.Recompute(World);
+                for (int b = 0; b < _bindings.Count; b++)
+                    UpdateDetachedTopology(_bindings[b], rebuildTriangles: true);
+            }
 
             for (int n = 0; n < _nodeRest.Length; n++)
                 _nodeDisplacements[n] = Vector3.zero;
@@ -359,6 +476,8 @@ namespace BeamMG.Runtime.Vehicle
             public int[][] Indices;
             public float[][] Weights;
             public Vector3[] Vertices;
+            public int[][] SubMeshTriangles;
+            public int[] VertexPart;
         }
     }
 }

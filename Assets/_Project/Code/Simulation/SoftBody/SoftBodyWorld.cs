@@ -73,6 +73,24 @@ namespace BeamMG.Simulation.SoftBody
 
         public void ClearForces() => Array.Clear(_forces, 0, _nodeCount);
 
+        /// <summary>Casse un beam immédiatement (dégâts scriptés, tests, événements).</summary>
+        public bool BreakBeam(int index)
+        {
+            if (index < 0 || index >= _beamCount)
+                return false;
+
+            ref SoftBodyBeam beam = ref _beams[index];
+            if (beam.IsBroken)
+                return false;
+
+            beam.IsBroken = true;
+            BrokenBeamsThisStep++;
+            BrokenBeamCount++;
+            LastBrokenBeamIndex = index;
+            BeamBroken?.Invoke(index);
+            return true;
+        }
+
         public int AddStaticBox(
             Float3 center,
             Float3 halfExtents,
@@ -931,11 +949,7 @@ namespace BeamMG.Simulation.SoftBody
 
                 if (beam.BreakStrain > 0f && maxStrain >= beam.BreakStrain)
                 {
-                    beam.IsBroken = true;
-                    BrokenBeamsThisStep++;
-                    BrokenBeamCount++;
-                    LastBrokenBeamIndex = i;
-                    BeamBroken?.Invoke(i);
+                    BreakBeam(i);
                     continue;
                 }
 

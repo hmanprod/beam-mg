@@ -633,5 +633,81 @@ namespace BeamMG.Tests.SoftBody
             Assert.That(world.BrokenBeamCount, Is.EqualTo(1));
             Assert.That(firedCount, Is.EqualTo(1));
         }
+
+        [Test]
+        public void BreakBeam_MarksBrokenAndFiresEventOnce()
+        {
+            var world = new SoftBodyWorld { Gravity = Float3.Zero, Substeps = 1, Iterations = 0 };
+            int a = world.AddNode(Float3.Zero, 0f);
+            int b = world.AddNode(new Float3(1f, 0f, 0f), 1f);
+            int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.5f, breakStrain: 10f);
+
+            int fired = 0;
+            world.BeamBroken += _ => fired++;
+
+            Assert.That(world.BreakBeam(beam), Is.True);
+            Assert.That(world.BreakBeam(beam), Is.False);
+            Assert.That(world.BeamAt(beam).IsBroken, Is.True);
+            Assert.That(fired, Is.EqualTo(1));
+            Assert.That(world.BrokenBeamCount, Is.EqualTo(1));
+            Assert.That(world.LastBrokenBeamIndex, Is.EqualTo(beam));
+        }
+
+        [Test]
+        public void BeamPartition_SplitsWhenBeamBreaks()
+        {
+            var world = new SoftBodyWorld { Gravity = Float3.Zero, Substeps = 1, Iterations = 0 };
+            int n0 = world.AddNode(new Float3(0f, 0f, 0f), 1f);
+            int n1 = world.AddNode(new Float3(1f, 0f, 0f), 1f);
+            int n2 = world.AddNode(new Float3(2f, 0f, 0f), 1f);
+            int n3 = world.AddNode(new Float3(3f, 0f, 0f), 1f);
+            world.AddBeam(n0, n1);
+            int middle = world.AddBeam(n1, n2);
+            world.AddBeam(n2, n3);
+
+            var partition = new BeamPartition();
+            partition.Recompute(world);
+            Assert.That(partition.ComponentCount, Is.EqualTo(1));
+            Assert.That(partition.IsMain(n3), Is.True);
+
+            world.BeamAt(middle).IsBroken = true;
+            partition.Recompute(world);
+
+            Assert.That(partition.ComponentCount, Is.EqualTo(2),
+                "la rupture d'un beam doit créer deux composantes");
+            Assert.That(partition.IsMain(n0), Is.True);
+            Assert.That(partition.IsMain(n1), Is.True);
+            Assert.That(partition.IsMain(n2), Is.False);
+            Assert.That(partition.IsMain(n3), Is.False);
+            Assert.That(partition.GetComponent(n2), Is.EqualTo(partition.GetComponent(n3)));
+            Assert.That(partition.GetComponentSize(partition.GetComponent(n2)), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void BeamPartition_LargestComponentIsMain()
+        {
+            var world = new SoftBodyWorld { Gravity = Float3.Zero, Substeps = 1, Iterations = 0 };
+            int center = world.AddNode(new Float3(0f, 0f, 0f), 1f);
+            int a = world.AddNode(new Float3(1f, 0f, 0f), 1f);
+            int b = world.AddNode(new Float3(0f, 1f, 0f), 1f);
+            int detachable = world.AddNode(new Float3(0f, -1f, 0f), 1f);
+            int tail = world.AddNode(new Float3(0f, -2f, 0f), 1f);
+            world.AddBeam(center, a);
+            world.AddBeam(center, b);
+            int link = world.AddBeam(center, detachable);
+            world.AddBeam(detachable, tail);
+
+            world.BeamAt(link).IsBroken = true;
+            var partition = new BeamPartition();
+            partition.Recompute(world);
+
+            Assert.That(partition.ComponentCount, Is.EqualTo(2));
+            Assert.That(partition.IsMain(center), Is.True);
+            Assert.That(partition.IsMain(a), Is.True);
+            Assert.That(partition.IsMain(b), Is.True);
+            Assert.That(partition.IsMain(detachable), Is.False);
+            Assert.That(partition.IsMain(tail), Is.False);
+            Assert.That(partition.GetComponentSize(partition.MainComponent), Is.EqualTo(3));
+        }
     }
 }
