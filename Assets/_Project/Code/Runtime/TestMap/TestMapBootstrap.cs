@@ -184,7 +184,7 @@ namespace BeamMG.Runtime.TestMap
             // La Mistral locale est basse (centre ~0,59 m) : spawner à 2 m la
             // faisait atterrir en crabe. Le prototype garde sa hauteur d'origine.
             Vector3 spawn = definition != null
-                ? new Vector3(0f, 0.75f, -250f)
+                ? new Vector3(0f, 0.65f, -250f)
                 : new Vector3(0f, 2f, -250f);
 
             var vehicleGo = new GameObject("Vehicle");

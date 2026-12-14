@@ -234,7 +234,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 - Tests PlayMode : scène `TestMap` + scénario `VehicleScenarioRunner`
   (accélération, captures PNG, rapport JSON).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (40 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (47 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -291,12 +291,15 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 Détail, estimations et risques : `docs/ETUDE.md`.
 
 État au 2026-12-14 : spike solveur, véhicule prototype, scène de test,
-**Mistral local**, **skinning mesh**, **modèle pneu pic/glissement + ABS/TC**,
+**Mistral local**, **skinning mesh**, **modèle pneu Pacejka compact** (inspiré
+des principes VDrift, clean-room : glissement pur/combiné, charge, carrossage,
+résistance au roulement) + ABS/TC,
 **collisions cylindriques avec friction/restitution**, **frein à main**,
 **chaîne cinématique automatique** (moteur à courbe de couple, embrayage auto,
 boîte 5 rapports, rupteur, frein moteur), **audio temps réel** (EngineSynth DSP
-piloté par régime/charge/embrayage/rapports + grincement) et **MCP Unity CLI**
-validés (40 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+piloté par régime/charge/embrayage/rapports + grincement), **caméra libre au
+clic gauche maintenu** (orbite + molette) et **MCP Unity CLI**
+validés (47 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes / 783 beams, 0–100 km/h
 en ~10 s, capture MCP 90 km/h 4/4, arrêt complet au frein, voiture bloquée par
 un poteau). Le contrôleur simule en **pas fixe 1/60**. La géométrie de la

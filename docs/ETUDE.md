@@ -221,12 +221,14 @@ inverses.
   (rampes, plateformes, cônes, piles de pneus), pas seulement le plan `y = 0`.
 - Le **visuel des roues** suit la suspension ; la **caisse** est skinnée sur les
   nodes soft-body (mesh combiné, 4 influences par vertex).
-- **Modèle pneu actuel** : courbe de glissement avec pic (~0,12 de slip
-  longitudinal, ~0,10 rad d'angle de glisse) puis chute vers la friction de
-  glissement, sensibilité à la charge, ellipse de friction, inertie de roue et
-  intégration semi-implicite. ABS et contrôle de traction simplifiés limitent
-  le blocage et le patinage. Le modèle BeamNG complet (`pressureWheels`, Lua
-  ABS/TC/ESC, Pacejka détaillée) n'est pas encore porté.
+- **Modèle pneu actuel** : `PacejkaTire` (clean-room, inspiré des principes
+  VDrift `cartire2` sans copie de code) — Magic Formula séparée longitudinale
+  et latérale, charge de référence = charge statique par roue, sensibilité à
+  la charge, glissement combiné par pondération + plafond de friction,
+  carrossage, friction de surface, résistance au roulement `cr0 + cr2·v²`,
+  pics mesurés par échantillonnage (~0,12 de slip, ~0,12 rad d'angle). Inertie
+  de roue et intégration semi-implicite ; ABS/TC simplifiés. Le modèle brush
+  (`cartire3`) et la Pacejka complète avec `Mz` restent des variantes futures.
 - Conversion BeamNG → Unity : `(x, y, z) → (−x, z, −y)` (BeamNG a +X à gauche,
   Unity +X à droite).
 - La compression de suspension donne la charge verticale `Fz`, appliquée au node
@@ -300,7 +302,7 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 40/40 verts + 2 PlayMode |
+| Tests EditMode | 47/47 verts + 2 PlayMode |
 | Collisions statiques | boîtes et cylindres avec friction de Coulomb et restitution ; nodes sans collision ignorés |
 | Audio | `EngineSynth` temps réel : harmoniques d'ordre moteur, bruit filtré, rupteur, coupure de passage ; grincement de pneus procédural |
 

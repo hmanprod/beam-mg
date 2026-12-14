@@ -12,18 +12,20 @@ Input System 6.7) avec solveur soft-body XPBD : 200 nodes / 1 312 beams à
 qui roule, accélère, freine et tourne. Intégration locale de la Mistral
 (148 nodes, 783 beams, traction avant, modèle OBJ) : **boîte automatique
 5 rapports** avec embrayage auto, moteur à courbe de couple JBeam, 0–100 km/h
-en ~10 s, arrêt complet au frein. Modèle pneu avec courbe pic/glissement,
-sensibilité à la charge, ABS et contrôle de traction simplifiés.
+en ~10 s, arrêt complet au frein. Modèle pneu **Pacejka compact** (forces
+pures + glissement combiné + sensibilité à la charge + carrossage + résistance
+au roulement), ABS et contrôle de traction simplifiés.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, **Espace = frein
-à main**, R = reset. Audio : **synthèse temps réel du moteur** (fréquence de
-tir, charge, rupteur, passages de rapport, embrayage) + grincement de pneus
-procédural.
+à main**, **clic gauche maintenu = caméra libre autour de la voiture** (glisser
+pour pivoter, molette pour zoomer), R = reset. Audio : **synthèse temps réel du
+moteur** (fréquence de tir, charge, rupteur, passages de rapport, embrayage) +
+grincement de pneus procédural.
 Murs, rampes et barrières sont collisionnables via `SoftBodyBox` ; les poteaux,
 piles de pneus et cônes via `SoftBodyCylinder`. Contacts avec friction de
 Coulomb et restitution. La simulation tourne en pas fixe 1/60 dans le
 contrôleur. Le HUD affiche **rapport, tr/min, embrayage**, ainsi que **FPS,
 temps de frame, temps physique et temps visuel**.
-40 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+47 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
 (déformation de caisse).
@@ -39,6 +41,8 @@ MCP officiel Unity CLI connecté à OpenCode (`capture_game_view`,
   BeamNG réutilisables (MapNG, JBeam Studio, etc.).
 - [`docs/AGENT-TOOLING.md`](docs/AGENT-TOOLING.md) — harness de scénarios,
   télémétrie, captures et Unity CLI/MCP.
+- [`docs/REFERENCES.md`](docs/REFERENCES.md) — sources VDrift/RoR étudiées
+  (clean-room, sans copie de code GPL).
 - [`docs/CREDITS.md`](docs/CREDITS.md) — attributions et licences.
 - [`docs/maps/test-map.md`](docs/maps/test-map.md) — spécification de la map de test.
 - [`docs/adr/`](docs/adr/) — décisions d'architecture.
