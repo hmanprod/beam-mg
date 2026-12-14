@@ -512,5 +512,126 @@ namespace BeamMG.Tests.SoftBody
             Assert.That(world.Nodes[solid].Position.Y, Is.GreaterThan(0.05f),
                 "un node collision=true est passé sous le sol");
         }
+
+        [Test]
+        public void TriangleMesh_StopsFallingNode()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = new Float3(0f, -9.81f, 0f),
+                Substeps = 4,
+                Iterations = 8,
+                GroundHeight = -10f,
+            };
+
+            var vertices = new[]
+            {
+                new Float3(-2f, 1f, -2f),
+                new Float3(2f, 1f, -2f),
+                new Float3(2f, 1f, 2f),
+                new Float3(-2f, 1f, 2f),
+            };
+            var triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            Assert.That(world.AddStaticTriangleMesh(vertices, triangles), Is.GreaterThanOrEqualTo(0));
+
+            int node = world.AddNode(new Float3(0f, 3f, 0f), 1f, 0.1f);
+            for (int i = 0; i < 180; i++)
+                world.Step(1f / 60f);
+
+            SoftBodyNode result = world.Nodes[node];
+            Assert.That(result.Position.IsFinite, Is.True);
+            Assert.That(result.Position.Y, Is.GreaterThan(1.0f),
+                "le node a traversé le maillage triangulaire");
+        }
+
+        [Test]
+        public void TriangleMesh_BlocksHorizontalNode()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 8,
+                GroundHeight = -10f,
+            };
+
+            var vertices = new[]
+            {
+                new Float3(0f, 0f, -2f),
+                new Float3(0f, 0f, 2f),
+                new Float3(0f, 4f, 2f),
+                new Float3(0f, 4f, -2f),
+            };
+            var triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            Assert.That(world.AddStaticTriangleMesh(vertices, triangles), Is.GreaterThanOrEqualTo(0));
+
+            int node = world.AddNode(new Float3(-2f, 1f, 0f), 1f, 0.1f);
+            world.NodeAt(node).Velocity = new Float3(5f, 0f, 0f);
+
+            for (int i = 0; i < 60; i++)
+                world.Step(1f / 60f);
+
+            SoftBodyNode result = world.Nodes[node];
+            Assert.That(result.Position.X, Is.LessThan(-0.05f),
+                "le node a traversé le mur triangulaire");
+        }
+
+        [Test]
+        public void TriangleMesh_SupportsWheelSample()
+        {
+            var world = new SoftBodyWorld { GroundHeight = -10f };
+            var vertices = new[]
+            {
+                new Float3(-2f, 0.75f, -2f),
+                new Float3(2f, 0.75f, -2f),
+                new Float3(2f, 0.75f, 2f),
+                new Float3(-2f, 0.75f, 2f),
+            };
+            var triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            world.AddStaticTriangleMesh(vertices, triangles);
+
+            world.TrySampleSupport(new Float3(0.4f, 1.2f, -0.3f), out Float3 support, out Float3 normal);
+
+            Assert.That(support.Y, Is.EqualTo(0.75f).Within(0.01f),
+                "la roue ne détecte pas le maillage triangulaire");
+            Assert.That(normal.Y, Is.GreaterThan(0.9f));
+        }
+
+        [Test]
+        public void BeamBroken_EventAndCountersFire()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 0,
+            };
+
+            int a = world.AddNode(Float3.Zero, 0f);
+            int b = world.AddNode(new Float3(10f, 0f, 0f), 1f);
+            int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.2f, breakStrain: 0.5f);
+
+            int firedBeam = -1;
+            int firedCount = 0;
+            world.BeamBroken += index =>
+            {
+                firedBeam = index;
+                firedCount++;
+            };
+
+            world.Step(1f / 60f);
+
+            Assert.That(world.BeamAt(beam).IsBroken, Is.True);
+            Assert.That(firedCount, Is.EqualTo(1));
+            Assert.That(firedBeam, Is.EqualTo(beam));
+            Assert.That(world.BrokenBeamsThisStep, Is.EqualTo(1));
+            Assert.That(world.BrokenBeamCount, Is.EqualTo(1));
+            Assert.That(world.LastBrokenBeamIndex, Is.EqualTo(beam));
+
+            world.Step(1f / 60f);
+            Assert.That(world.BrokenBeamsThisStep, Is.EqualTo(0));
+            Assert.That(world.BrokenBeamCount, Is.EqualTo(1));
+            Assert.That(firedCount, Is.EqualTo(1));
+        }
     }
 }

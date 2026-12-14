@@ -300,6 +300,10 @@ namespace BeamMG.Runtime.Vehicle
             SoftBodyCylinder[] cylinders = Object.FindObjectsByType<SoftBodyCylinder>();
             for (int i = 0; i < cylinders.Length; i++)
                 cylinders[i].Register(Vehicle.World);
+
+            SoftBodyMeshCollider[] meshes = Object.FindObjectsByType<SoftBodyMeshCollider>();
+            for (int i = 0; i < meshes.Length; i++)
+                meshes[i].Register(Vehicle.World);
         }
 
         private void TryLoadMistralModel()

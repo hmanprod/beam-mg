@@ -313,8 +313,9 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 55/55 verts + 2 PlayMode |
-| Collisions statiques | boîtes et cylindres avec friction de Coulomb et restitution ; nodes sans collision ignorés |
+| Tests EditMode | 59/59 verts + 2 PlayMode |
+| Collisions statiques | boîtes, cylindres et maillages triangulaires (`StaticTriangleMesh`) avec friction/restitution ; nodes sans collision ignorés |
+| Rupture | événement `BeamBroken`, compteurs par pas ; déformation plastique et casse des beams |
 | Audio | `EngineSynth` temps réel : harmoniques d'ordre moteur, bruit filtré, rupteur, coupure de passage ; grincement de pneus procédural |
 
 Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),

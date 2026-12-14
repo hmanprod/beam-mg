@@ -20,8 +20,11 @@ namespace BeamMG.Simulation.SoftBody
         private int _staticCylinderCount;
         private bool[] _activeBoxes = new bool[16];
         private bool[] _activeCylinders = new bool[16];
+        private readonly System.Collections.Generic.List<StaticTriangleMesh> _staticMeshes =
+            new System.Collections.Generic.List<StaticTriangleMesh>();
         private Float3 _nodeBoundsMin;
         private Float3 _nodeBoundsMax;
+        private float _activeMaxNodeRadius;
         private bool[] _wallContact = new bool[64];
         private Float3[] _wallNormal = new Float3[64];
         private float[] _wallFriction = new float[64];
@@ -44,9 +47,18 @@ namespace BeamMG.Simulation.SoftBody
 
         public int NodeCount => _nodeCount;
         public int BeamCount => _beamCount;
+        public int StaticMeshCount => _staticMeshes.Count;
         public SoftBodyNode[] Nodes => _nodes;
         public SoftBodyBeam[] Beams => _beams;
         public Float3[] Forces => _forces;
+
+        /// <summary>Nombre de beams cassés pendant le dernier Step.</summary>
+        public int BrokenBeamsThisStep { get; private set; }
+        /// <summary>Nombre total de beams cassés depuis la création du monde.</summary>
+        public int BrokenBeamCount { get; private set; }
+        public int LastBrokenBeamIndex { get; private set; } = -1;
+        /// <summary>Déclenché avec l'index du beam qui vient de casser.</summary>
+        public event Action<int> BeamBroken;
 
         public ref SoftBodyNode NodeAt(int index) => ref _nodes[index];
         public ref SoftBodyBeam BeamAt(int index) => ref _beams[index];
@@ -123,6 +135,28 @@ namespace BeamMG.Simulation.SoftBody
             return _staticCylinderCount++;
         }
 
+        /// <summary>
+        /// Enregistre un maillage statique triangulaire (sommets et indices en
+        /// coordonnées monde). Retourne son index, ou -1 si invalide.
+        /// </summary>
+        public int AddStaticTriangleMesh(
+            Float3[] vertices,
+            int[] triangles,
+            float friction = 0.6f,
+            float restitution = 0f)
+        {
+            StaticTriangleMesh mesh = StaticTriangleMesh.Build(
+                vertices,
+                triangles,
+                Clamp01(friction),
+                Clamp01(restitution));
+            if (mesh == null)
+                return -1;
+
+            _staticMeshes.Add(mesh);
+            return _staticMeshes.Count - 1;
+        }
+
         public void ResetVelocities()
         {
             for (int i = 0; i < _nodeCount; i++)
@@ -190,6 +224,49 @@ namespace BeamMG.Simulation.SoftBody
                 {
                     supportPoint = new Float3(position.X, topY, position.Z);
                     normal = new Float3(0f, 1f, 0f);
+                }
+            }
+
+            for (int m = 0; m < _staticMeshes.Count; m++)
+            {
+                StaticTriangleMesh mesh = _staticMeshes[m];
+                int cell = mesh.CellIndexAt(position);
+                int start = mesh.CellOffsets[cell];
+                int end = mesh.CellOffsets[cell + 1];
+
+                for (int k = start; k < end; k++)
+                {
+                    int t = mesh.CellTriangles[k] * 3;
+                    Float3 a = mesh.Vertices[mesh.Triangles[t]];
+                    Float3 b = mesh.Vertices[mesh.Triangles[t + 1]];
+                    Float3 c = mesh.Vertices[mesh.Triangles[t + 2]];
+
+                    float x1 = b.X - a.X, z1 = b.Z - a.Z;
+                    float x2 = c.X - a.X, z2 = c.Z - a.Z;
+                    float det = x1 * z2 - x2 * z1;
+                    if (MathF.Abs(det) < 1e-7f)
+                        continue;
+
+                    float px = position.X - a.X;
+                    float pz = position.Z - a.Z;
+                    float u = (px * z2 - x2 * pz) / det;
+                    float v = (x1 * pz - px * z1) / det;
+                    if (u < -1e-4f || v < -1e-4f || u + v > 1.0001f)
+                        continue;
+
+                    float y = a.Y + u * (b.Y - a.Y) + v * (c.Y - a.Y);
+                    if (y > position.Y + 0.4f || y <= supportPoint.Y + 1e-4f)
+                        continue;
+
+                    Float3 triNormal = Float3.Cross(b - a, c - a);
+                    if (triNormal.SqrMagnitude < 1e-10f)
+                        continue;
+                    triNormal = triNormal.Normalized;
+                    if (triNormal.Y < 0f)
+                        triNormal = triNormal * -1f;
+
+                    supportPoint = new Float3(position.X, y, position.Z);
+                    normal = triNormal;
                 }
             }
 
@@ -276,6 +353,7 @@ namespace BeamMG.Simulation.SoftBody
 
             Array.Clear(_grounded, 0, _nodeCount);
             UpdateStaticContactCulling();
+            BrokenBeamsThisStep = 0;
 
             for (int s = 0; s < substeps; s++)
             {
@@ -293,6 +371,7 @@ namespace BeamMG.Simulation.SoftBody
                     SolveGroundContacts();
                     SolveStaticBoxes();
                     SolveStaticCylinders();
+                    SolveStaticTriangleMeshes();
                 }
 
                 FinalizeVelocities(dt);
@@ -415,6 +494,8 @@ namespace BeamMG.Simulation.SoftBody
                     MathF.Max(_nodeBoundsMax.Z, position.Z));
                 maxNodeRadius = MathF.Max(maxNodeRadius, _nodes[i].Radius);
             }
+
+            _activeMaxNodeRadius = maxNodeRadius;
 
             for (int i = 0; i < _staticBoxCount; i++)
             {
@@ -639,6 +720,88 @@ namespace BeamMG.Simulation.SoftBody
             }
         }
 
+        private void SolveStaticTriangleMeshes()
+        {
+            if (_staticMeshes.Count == 0)
+                return;
+
+            float maxRadius = _activeMaxNodeRadius;
+
+            for (int m = 0; m < _staticMeshes.Count; m++)
+            {
+                StaticTriangleMesh mesh = _staticMeshes[m];
+                // Marge de cellule : le maillage doit être actif avant que le
+                // node n'entre dans son rayon, sinon un pas rapide peut le
+                // traverser avant l'activation.
+                float margin = maxRadius + mesh.CellSize;
+
+                // Broad-phase AABB globale.
+                if (_nodeBoundsMax.X + margin < mesh.Min.X ||
+                    _nodeBoundsMin.X - margin > mesh.Max.X ||
+                    _nodeBoundsMax.Y + margin < mesh.Min.Y ||
+                    _nodeBoundsMin.Y - margin > mesh.Max.Y ||
+                    _nodeBoundsMax.Z + margin < mesh.Min.Z ||
+                    _nodeBoundsMin.Z - margin > mesh.Max.Z)
+                    continue;
+
+                for (int i = 0; i < _nodeCount; i++)
+                {
+                    ref SoftBodyNode node = ref _nodes[i];
+                    if (node.IsStatic || !node.Collision)
+                        continue;
+
+                    float radius = node.Radius;
+                    int cell = mesh.CellIndexAt(node.Position);
+                    int start = mesh.CellOffsets[cell];
+                    int end = mesh.CellOffsets[cell + 1];
+
+                    for (int k = start; k < end; k++)
+                    {
+                        int t = mesh.CellTriangles[k] * 3;
+                        Float3 a = mesh.Vertices[mesh.Triangles[t]];
+                        Float3 b = mesh.Vertices[mesh.Triangles[t + 1]];
+                        Float3 c = mesh.Vertices[mesh.Triangles[t + 2]];
+
+                        Float3 closest = StaticTriangleMesh.ClosestPointOnTriangle(
+                            node.Position, a, b, c);
+                        Float3 delta = node.Position - closest;
+                        float distanceSq = delta.SqrMagnitude;
+                        if (distanceSq > radius * radius)
+                            continue;
+
+                        Float3 normal;
+                        float penetration;
+
+                        if (distanceSq > 1e-8f)
+                        {
+                            float distance = MathF.Sqrt(distanceSq);
+                            normal = delta / distance;
+                            penetration = radius - distance;
+                        }
+                        else
+                        {
+                            Float3 faceNormal = Float3.Cross(b - a, c - a);
+                            if (faceNormal.SqrMagnitude < 1e-10f)
+                                continue;
+
+                            faceNormal = faceNormal.Normalized;
+                            if (Float3.Dot(node.Position - a, faceNormal) < 0f)
+                                faceNormal = faceNormal * -1f;
+                            normal = faceNormal;
+                            penetration = radius;
+                        }
+
+                        node.Position += normal * penetration;
+                        _wallContact[i] = true;
+                        _wallNormal[i] = normal;
+                        _wallFriction[i] = mesh.Friction;
+                        _wallRestitution[i] = mesh.Restitution;
+                        _wallPenetration[i] = MathF.Max(_wallPenetration[i], penetration);
+                    }
+                }
+            }
+        }
+
         private void FinalizeVelocities(float dt)
         {
             float invDt = 1f / dt;
@@ -769,6 +932,10 @@ namespace BeamMG.Simulation.SoftBody
                 if (beam.BreakStrain > 0f && maxStrain >= beam.BreakStrain)
                 {
                     beam.IsBroken = true;
+                    BrokenBeamsThisStep++;
+                    BrokenBeamCount++;
+                    LastBrokenBeamIndex = i;
+                    BeamBroken?.Invoke(i);
                     continue;
                 }
 

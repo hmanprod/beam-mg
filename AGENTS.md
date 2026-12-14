@@ -234,7 +234,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 - Tests PlayMode : scène `TestMap` + scénario `VehicleScenarioRunner`
   (accélération, captures PNG, rapport JSON).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (55 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (59 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -296,14 +296,17 @@ des principes VDrift, clean-room : glissement pur/combiné, charge, carrossage,
 résistance au roulement) + ABS/TC, **suspension/direction phase 2** (bounce et
 rebound séparés, barres anti-roulis avant/arrière, carrossage et toe statiques,
 Ackermann, biais de freinage avant/arrière),
-**collisions cylindriques avec friction/restitution**, **frein à main**,
+**collisions cylindriques avec friction/restitution**, **collisions maillage
+triangulaire statique** (`StaticTriangleMesh` + `SoftBodyMeshCollider`, grille
+XZ) et **événements de rupture de beams** (`BeamBroken`, compteurs par pas),
+**frein à main**,
 **chaîne cinématique automatique** (moteur à courbe de couple, embrayage auto,
 boîte 5 rapports aux ratios JBeam 5M + finale 4,11, différentiel ouvert/LSD
 vitesse-couple-précharge, rupteur, frein moteur), **audio temps réel** (EngineSynth DSP
 piloté par régime/charge/embrayage/rapports + grincement), **caméra libre via
 la touche C** (souris orbite, défilement 2 doigts/molette zoome, curseur
 verrouillé) et **MCP Unity CLI**
-validés (55 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+validés (59 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes / 783 beams, 0–100 km/h
 en ~10 s, capture MCP 90 km/h 4/4, arrêt complet au frein, voiture bloquée par
 un poteau). Le contrôleur simule en **pas fixe 1/60**. La géométrie de la
@@ -318,9 +321,9 @@ fusionne les **45 sous-objets en un seul mesh** (17 matériaux en submeshes), le
 recale verticalement sur les nodes et met en cache les déplacements de nodes.
 Le grincement de pneus n'est déclenché qu'au-delà de la zone de pic
 (`|slipAngle| > 0.09 rad` ou patinage), pas en croisière. Aucun asset BeamNG n'est commité.
-Prochaine étape : destruction façon Rigs of Rods (groupes de pièces, détachement,
-collisions nœud-triangle et véhicule-véhicule), puis boîte manuelle/marche
-arrière et audio événementiel.
+Prochaine étape : destruction façon Rigs of Rods — groupes de pièces du mesh et
+détachement quand les beams de liaison cassent, puis collisions
+véhicule-véhicule ; ensuite boîte manuelle/marche arrière et audio événementiel.
 
 ## 13. Références
 

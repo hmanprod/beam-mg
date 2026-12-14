@@ -25,11 +25,13 @@ R = reset. Audio : **synthèse temps réel du
 moteur** (fréquence de tir, charge, rupteur, passages de rapport, embrayage) +
 grincement de pneus procédural.
 Murs, rampes et barrières sont collisionnables via `SoftBodyBox` ; les poteaux,
-piles de pneus et cônes via `SoftBodyCylinder`. Contacts avec friction de
-Coulomb et restitution. La simulation tourne en pas fixe 1/60 dans le
+piles de pneus et cônes via `SoftBodyCylinder` ; les maillages statiques via
+`SoftBodyMeshCollider` (grille de triangles, façon Rigs of Rods). Contacts avec
+friction de Coulomb et restitution. Les ruptures de beams émettent un événement
+`BeamBroken` (compteurs par pas) pour la destruction et l'audio. La simulation tourne en pas fixe 1/60 dans le
 contrôleur. Le HUD affiche **rapport, tr/min, embrayage**, ainsi que **FPS,
 temps de frame, temps physique et temps visuel**.
-55 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+59 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
 (déformation de caisse).
