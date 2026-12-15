@@ -51,7 +51,11 @@ véhicule-véhicule** sont résolues node/sphère contre node/sphère
 directs** (écrasement des beams autour du contact + rupture des plus faibles
 selon la vitesse d'approche, une seule fois par session de contact) :
 35 km/h → 0 beam cassé, 54 km/h → ~4 par voiture, 90 km/h → ~14.
-La simulation tourne en pas fixe 1/60 dans le contrôleur. Le HUD affiche
+La simulation tourne en pas fixe 1/60 dans le contrôleur ; **le rendu est
+interpolé entre le pas précédent et le pas courant** (nodes, caisse, roues,
+pose rigide), donc pas de saccade à haute vitesse même si le framerate varie
+ou n'est pas un multiple de 60 (vérifié : vitesse rendue fluide à 35–50 FPS).
+Le HUD affiche
 **rapport, tr/min, embrayage**, **FPS, temps de frame, temps physique et temps
 visuel**, ainsi que l'état des **dégâts** (beams cassés / déformés, %) et le
 **dernier choc** (origine mur/obstacle, sol ou véhicule, vitesse, position x/z)

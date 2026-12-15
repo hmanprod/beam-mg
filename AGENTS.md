@@ -331,7 +331,10 @@ validés (90 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst
 roues visuelles 0,185 m + jante centrées sur le node d'ancrage (suivent les ailes
 déformées), véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes / 783 beams, 0–100 km/h
 en ~10 s, capture MCP 90 km/h 4/4, arrêt complet au frein, voiture bloquée par
-un poteau). Le contrôleur simule en **pas fixe 1/60**. La géométrie de la
+un poteau). Le contrôleur simule en **pas fixe 1/60** et **interpole le rendu**
+entre les deux derniers pas (`alpha = reste accumulateur / pas` : positions de
+nodes, pose caisse, roues et spin interpolées vers le skinner ; vitesse rendue
+fluide ~24 m/s ±0,9 malgré 1–2 pas/image à 35–50 FPS). La géométrie de la
 Mistral est centrée sur le centre du châssis au chargement (plus de chute de
 0,75 m au spawn) et `GlobalDamping` du véhicule est à **0,01 /s**. Les flags
 `collision`/`friction` des nodes JBeam sont importés (136 nodes

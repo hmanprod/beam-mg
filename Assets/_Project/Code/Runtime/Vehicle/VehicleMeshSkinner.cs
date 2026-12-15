@@ -380,15 +380,6 @@ namespace BeamMG.Runtime.Vehicle
             if (!IsInitialized || World == null)
                 return;
 
-            if (World.BrokenBeamCount != _processedBrokenBeams)
-            {
-                _processedBrokenBeams = World.BrokenBeamCount;
-                _partition.Recompute(World);
-                for (int b = 0; b < _bindings.Count; b++)
-                    UpdateDetachedTopology(_bindings[b], rebuildTriangles: true);
-            }
-
-            // Pose rigide courante de la caisse (centre + orientation).
             Vector3 center = _restCenter;
             Quaternion rotation = _restRotation;
             if (Vehicle != null)
@@ -400,14 +391,37 @@ namespace BeamMG.Runtime.Vehicle
                     rotation = Quaternion.LookRotation(forward.normalized, up.normalized);
             }
 
+            ApplyInternal(null, center, rotation);
+        }
+
+        /// <summary>Applique le skinning avec des positions de nodes et une pose interpolées (rendu fluide).</summary>
+        public void ApplyInterpolated(Vector3[] nodePositions, Vector3 center, Quaternion rotation)
+        {
+            if (!IsInitialized || World == null)
+                return;
+            ApplyInternal(nodePositions, center, rotation);
+        }
+
+        private void ApplyInternal(Vector3[] nodePositions, Vector3 center, Quaternion rotation)
+        {
+            if (World.BrokenBeamCount != _processedBrokenBeams)
+            {
+                _processedBrokenBeams = World.BrokenBeamCount;
+                _partition.Recompute(World);
+                for (int b = 0; b < _bindings.Count; b++)
+                    UpdateDetachedTopology(_bindings[b], rebuildTriangles: true);
+            }
+
             Quaternion inverseRotation = Quaternion.Inverse(rotation);
 
             // Déplacements des nodes dans le repère de la caisse : nuls pour
             // un mouvement rigide, uniquement la déformation soft-body reste.
             for (int n = 0; n < _nodeRest.Length; n++)
             {
-                Vector3 bodyPosition = inverseRotation *
-                    (ToVector3(World.Nodes[n].Position) - center);
+                Vector3 nodeWorld = nodePositions != null && n < nodePositions.Length
+                    ? nodePositions[n]
+                    : ToVector3(World.Nodes[n].Position);
+                Vector3 bodyPosition = inverseRotation * (nodeWorld - center);
                 _nodeDisplacements[n] = bodyPosition - _nodeBodyRest[n];
             }
 

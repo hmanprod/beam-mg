@@ -57,10 +57,42 @@ namespace BeamMG.Runtime.Vehicle
         private string _fpsText = "FPS : --";
         private string _profilingText = "Physique : -- · Visuel : --";
 
+        // Interpolation de rendu : la physique avance en pas fixe 1/60, les
+        // visuels sont rendus entre l'état précédent et l'état courant avec
+        // alpha = reste d'accumulateur / pas. Supprime les saccades quand le
+        // nombre de pas par image varie (FPS non multiples de 60).
+        private struct WheelVisualState
+        {
+            public Vector3 Position;
+            public Vector3 Forward;
+            public Vector3 ContactNormal;
+            public float SpinAngle;
+        }
+
+        private Vector3[] _prevNodePositions = System.Array.Empty<Vector3>();
+        private Vector3[] _currNodePositions = System.Array.Empty<Vector3>();
+        private Vector3[] _interpNodePositions = System.Array.Empty<Vector3>();
+        private Vector3 _prevCenter;
+        private Vector3 _currCenter;
+        private Quaternion _prevRotation = Quaternion.identity;
+        private Quaternion _currRotation = Quaternion.identity;
+        private WheelVisualState[] _prevWheelStates = System.Array.Empty<WheelVisualState>();
+        private WheelVisualState[] _currWheelStates = System.Array.Empty<WheelVisualState>();
+        private WheelVisualState[] _interpWheelStates = System.Array.Empty<WheelVisualState>();
+        private bool _hasVisualSnapshots;
+
         public void Initialize(SoftBodyVehicle vehicle, Vector3 spawnPosition)
         {
             Vehicle = vehicle;
             SpawnPosition = spawnPosition;
+            int nodeCount = vehicle.World.NodeCount;
+            _prevNodePositions = new Vector3[nodeCount];
+            _currNodePositions = new Vector3[nodeCount];
+            _interpNodePositions = new Vector3[nodeCount];
+            int wheelCount = vehicle.Wheels.Length;
+            _prevWheelStates = new WheelVisualState[wheelCount];
+            _currWheelStates = new WheelVisualState[wheelCount];
+            _interpWheelStates = new WheelVisualState[wheelCount];
             Vehicle.SurfaceQuery = point => SurfaceZone.Sample(
                 new Vector3(point.X, point.Y, point.Z));
 
@@ -87,7 +119,8 @@ namespace BeamMG.Runtime.Vehicle
                 audio.Initialize(vehicle);
             }
 
-            UpdateVisuals();
+            SyncVisualSnapshots();
+            UpdateVisuals(1f);
         }
 
         private void Update()
@@ -116,7 +149,12 @@ namespace BeamMG.Runtime.Vehicle
             _stepTimer.Restart();
             while (_accumulator >= step && steps < MaxStepsPerFrame)
             {
+                CaptureSnapshot(_prevNodePositions, _prevWheelStates,
+                    out _prevCenter, out _prevRotation);
                 Vehicle.Step(step);
+                CaptureSnapshot(_currNodePositions, _currWheelStates,
+                    out _currCenter, out _currRotation);
+                _hasVisualSnapshots = true;
                 _accumulator -= step;
                 steps++;
             }
@@ -127,15 +165,68 @@ namespace BeamMG.Runtime.Vehicle
                 _smoothedPhysicsMs = Smooth(
                     _smoothedPhysicsMs,
                     (float)_stepTimer.Elapsed.TotalMilliseconds);
-
-                _stepTimer.Restart();
-                UpdateVisuals();
-                _stepTimer.Stop();
-
-                _smoothedVisualMs = Smooth(
-                    _smoothedVisualMs,
-                    (float)_stepTimer.Elapsed.TotalMilliseconds);
             }
+
+            _stepTimer.Restart();
+            float alpha = _hasVisualSnapshots
+                ? Mathf.Clamp01(_accumulator / step)
+                : 1f;
+            UpdateVisuals(alpha);
+            _stepTimer.Stop();
+
+            _smoothedVisualMs = Smooth(
+                _smoothedVisualMs,
+                (float)_stepTimer.Elapsed.TotalMilliseconds);
+        }
+
+        private void CaptureSnapshot(
+            Vector3[] nodePositions,
+            WheelVisualState[] wheelStates,
+            out Vector3 center,
+            out Quaternion rotation)
+        {
+            SoftBodyWorld world = Vehicle.World;
+            int nodeCount = Mathf.Min(nodePositions.Length, world.NodeCount);
+            for (int i = 0; i < nodeCount; i++)
+            {
+                Float3 p = world.Nodes[i].Position;
+                nodePositions[i] = new Vector3(p.X, p.Y, p.Z);
+            }
+
+            center = ToVector3(Vehicle.Center);
+            Vector3 forward = ToVector3(Vehicle.Forward);
+            Vector3 up = ToVector3(Vehicle.Up);
+            rotation = forward.sqrMagnitude > 1e-6f && up.sqrMagnitude > 1e-6f
+                ? Quaternion.LookRotation(forward.normalized, up.normalized)
+                : Quaternion.identity;
+
+            int wheelCount = Mathf.Min(wheelStates.Length, Vehicle.Wheels.Length);
+            for (int i = 0; i < wheelCount; i++)
+            {
+                Wheel wheel = Vehicle.Wheels[i];
+                wheelStates[i] = new WheelVisualState
+                {
+                    Position = ToVector3(wheel.WorldPosition),
+                    Forward = ToVector3(wheel.WorldForward),
+                    ContactNormal = ToVector3(wheel.ContactNormal),
+                    SpinAngle = wheel.SpinAngle,
+                };
+            }
+        }
+
+        /// <summary>Recale les instantanés visuels sur l'état physique courant (reset, collision externe).</summary>
+        private void SyncVisualSnapshots()
+        {
+            if (Vehicle == null)
+                return;
+
+            CaptureSnapshot(_currNodePositions, _currWheelStates,
+                out _currCenter, out _currRotation);
+            System.Array.Copy(_currNodePositions, _prevNodePositions, _currNodePositions.Length);
+            System.Array.Copy(_currWheelStates, _prevWheelStates, _currWheelStates.Length);
+            _prevCenter = _currCenter;
+            _prevRotation = _currRotation;
+            _hasVisualSnapshots = true;
         }
 
         private void UpdateFrameStats(float unscaledDeltaTime)
@@ -176,7 +267,8 @@ namespace BeamMG.Runtime.Vehicle
             }
 
             Vehicle.Step(deltaTime);
-            UpdateVisuals();
+            SyncVisualSnapshots();
+            UpdateVisuals(1f);
         }
 
         private void ReadInput()
@@ -258,7 +350,8 @@ namespace BeamMG.Runtime.Vehicle
 
             Vehicle.Reset(ToFloat3(SpawnPosition));
             _accumulator = 0f;
-            UpdateVisuals();
+            SyncVisualSnapshots();
+            UpdateVisuals(1f);
         }
 
         private void ResetVehicle()
@@ -278,17 +371,52 @@ namespace BeamMG.Runtime.Vehicle
         /// <summary>Force la mise à jour des visuels (après une collision externe).</summary>
         public void RefreshVisuals()
         {
-            if (Vehicle != null)
-                UpdateVisuals();
+            if (Vehicle == null)
+                return;
+            SyncVisualSnapshots();
+            UpdateVisuals(1f);
         }
 
-        private void UpdateVisuals()
+        private void UpdateVisuals(float alpha = 1f)
         {
-            Float3 center = Vehicle.Center;
-            Vector3 position = ToVector3(center);
-            Quaternion rotation = Quaternion.LookRotation(
-                ToVector3(Vehicle.Forward),
-                ToVector3(Vehicle.Up));
+            Vector3 position;
+            Quaternion rotation;
+            Vector3[] nodePositions = null;
+
+            if (_hasVisualSnapshots &&
+                _currNodePositions.Length == Vehicle.World.NodeCount)
+            {
+                position = Vector3.LerpUnclamped(_prevCenter, _currCenter, alpha);
+                rotation = Quaternion.SlerpUnclamped(_prevRotation, _currRotation, alpha);
+
+                int nodeCount = _currNodePositions.Length;
+                for (int i = 0; i < nodeCount; i++)
+                {
+                    _interpNodePositions[i] = Vector3.LerpUnclamped(
+                        _prevNodePositions[i], _currNodePositions[i], alpha);
+                }
+                nodePositions = _interpNodePositions;
+
+                int wheelCount = _currWheelStates.Length;
+                for (int i = 0; i < wheelCount; i++)
+                {
+                    WheelVisualState a = _prevWheelStates[i];
+                    WheelVisualState b = _currWheelStates[i];
+                    WheelVisualState s = _interpWheelStates[i];
+                    s.Position = Vector3.LerpUnclamped(a.Position, b.Position, alpha);
+                    s.Forward = Vector3.LerpUnclamped(a.Forward, b.Forward, alpha);
+                    s.ContactNormal = Vector3.LerpUnclamped(a.ContactNormal, b.ContactNormal, alpha);
+                    s.SpinAngle = a.SpinAngle + (b.SpinAngle - a.SpinAngle) * alpha;
+                    _interpWheelStates[i] = s;
+                }
+            }
+            else
+            {
+                position = ToVector3(Vehicle.Center);
+                rotation = Quaternion.LookRotation(
+                    ToVector3(Vehicle.Forward),
+                    ToVector3(Vehicle.Up));
+            }
 
             ChassisVisual.SetPositionAndRotation(position, rotation);
 
@@ -308,10 +436,26 @@ namespace BeamMG.Runtime.Vehicle
             for (int i = 0; i < Vehicle.Wheels.Length; i++)
             {
                 Wheel wheel = Vehicle.Wheels[i];
+                Vector3 wheelPosition;
+                Vector3 wheelForward;
+                Vector3 contactNormal;
+                float spinAngle;
 
-                Vector3 wheelPosition = ToVector3(wheel.WorldPosition);
-                Vector3 wheelForward = ToVector3(wheel.WorldForward);
-                Vector3 contactNormal = ToVector3(wheel.ContactNormal);
+                if (nodePositions != null && i < _interpWheelStates.Length)
+                {
+                    WheelVisualState state = _interpWheelStates[i];
+                    wheelPosition = state.Position;
+                    wheelForward = state.Forward;
+                    contactNormal = state.ContactNormal;
+                    spinAngle = state.SpinAngle;
+                }
+                else
+                {
+                    wheelPosition = ToVector3(wheel.WorldPosition);
+                    wheelForward = ToVector3(wheel.WorldForward);
+                    contactNormal = ToVector3(wheel.ContactNormal);
+                    spinAngle = wheel.SpinAngle;
+                }
 
                 if (wheelForward.sqrMagnitude < 1e-6f)
                     wheelForward = ToVector3(Vehicle.Forward);
@@ -329,11 +473,16 @@ namespace BeamMG.Runtime.Vehicle
 
                 WheelVisuals[i].SetPositionAndRotation(
                     wheelPosition + trackOffset + WheelVisualOffset,
-                    wheelRotation * Quaternion.Euler(0f, wheel.SpinAngle * Mathf.Rad2Deg, 0f));
+                    wheelRotation * Quaternion.Euler(0f, spinAngle * Mathf.Rad2Deg, 0f));
             }
 
             if (_meshSkinner != null && _meshSkinner.IsInitialized)
-                _meshSkinner.Apply();
+            {
+                if (nodePositions != null)
+                    _meshSkinner.ApplyInterpolated(nodePositions, position, rotation);
+                else
+                    _meshSkinner.Apply();
+            }
         }
 
         private void RegisterStaticColliders()
