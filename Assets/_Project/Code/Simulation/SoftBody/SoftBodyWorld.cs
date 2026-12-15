@@ -32,6 +32,23 @@ namespace BeamMG.Simulation.SoftBody
         private float[] _wallPenetration = new float[64];
         private Float3[] _preSolveVelocity = new Float3[64];
         private Float3[] _restPositions = new Float3[64];
+        private float[] _nodeImpactSpeed = new float[64];
+        private float[] _nodeImpactTimer = new float[64];
+        private bool[] _damageZone = new bool[64];
+        private int[] _bfsDistance = new int[64];
+        private int[] _bfsQueue = new int[64];
+        private int[] _adjOffset = Array.Empty<int>();
+        private int[] _adjNodes = Array.Empty<int>();
+        private int _adjBeamCount = -1;
+        private int _adjNodeCount = -1;
+
+        // Dégâts véhicule-véhicule : contacts accumulés par node pendant la
+        // frame (SoftBodyWorldCollision.Resolve) puis appliqués localement.
+        private float[] _vehiclePendingImpact = new float[64];
+        private bool[] _vehiclePendingActive = new bool[64];
+        private float _vehicleSessionIdle;
+        private float _vehicleSessionPeak;
+
         private int _nodeCount;
         private int _beamCount;
 
@@ -57,15 +74,36 @@ namespace BeamMG.Simulation.SoftBody
         public int Iterations = 8;
 
         /// <summary>
-        /// Vitesse d'impact minimale (m/s) pour qu'un contact (mur, sol,
-        /// véhicule) autorise la déformation permanente et la rupture des
-        /// beams. En dessous, les efforts des pneus, du frein à main ou des
+        /// Vitesse normale minimale (m/s) d'un contact de node (mur, sol,
+        /// véhicule) pour que ce node soit marqué comme impact et autorise la
+        /// déformation/rupture des beams proches. En dessous (et a fortiori
+        /// sans contact), les efforts des pneus, du frein à main ou des
         /// virages restent purement élastiques : pas de voiture « en papier ».
         /// </summary>
         public float ImpactDamageMinSpeed = 4.5f;
-        /// <summary>Durée (s) pendant laquelle un impact détecté autorise encore le fluage/rupture.</summary>
-        public float ImpactMemorySeconds = 0.25f;
-        private float _impactMemoryTimer;
+        /// <summary>Durée (s) pendant laquelle un node marqué reste une source de dégâts.</summary>
+        public float ImpactMemorySeconds = 0.12f;
+        /// <summary>
+        /// Rayon (en nombre de beams) autour des nodes marqués où les beams
+        /// peuvent se déformer ou casser : les dégâts restent localisés au
+        /// point d'impact au lieu de toucher toute la voiture.
+        /// </summary>
+        public int DamagePropagationHops = 2;
+
+        // Dégâts des collisions véhicule-véhicule (appliqués localement aux
+        // beams proches des nodes en contact : écrasement + ruptures des
+        // beams les plus faibles, au lieu de laisser la résolution d'impulsions
+        // entre nodes faire exploser toute la caisse).
+        /// <summary>Vitesse d'approche minimale (m/s) pour qu'un contact entre véhicules marque/dispense des dégâts.</summary>
+        public float VehicleDamageMinSpeed = 2.5f;
+        /// <summary>Vitesse d'approche (m/s) à partir de laquelle des beams commencent à casser.</summary>
+        public float VehicleImpactBreakThreshold = 5f;
+        /// <summary>Nombre de beams cassés par (m/s) au-dessus du seuil (les plus faibles de la zone).</summary>
+        public float VehicleImpactBreakPerSpeed = 1f;
+        /// <summary>Écrasement maximal (fraction de longueur au repos) des beams au contact.</summary>
+        public float VehicleImpactDentMax = 0.05f;
+        /// <summary>Rayon (en beams) de la zone écrasée autour des nodes en contact.</summary>
+        public int VehicleDamageHops = 2;
 
         /// <summary>
         /// Rupture en chaîne : quand au moins cette fraction des attaches
@@ -91,6 +129,7 @@ namespace BeamMG.Simulation.SoftBody
         public float ImpactSpeedThisStep { get; private set; }
         /// <summary>Plus grande déformation de beam mesurée pendant le dernier Step.</summary>
         public float MaxStrainThisStep { get; private set; }
+
         /// <summary>Déclenché avec l'index du beam qui vient de casser.</summary>
         public event Action<int> BeamBroken;
 
@@ -107,14 +146,42 @@ namespace BeamMG.Simulation.SoftBody
 
         public void ClearForces() => Array.Clear(_forces, 0, _nodeCount);
 
+
+
         /// <summary>
-        /// Signale un impact externe (collision véhicule-véhicule résolue hors
-        /// du Step) pour autoriser la déformation/rupture des beams.
+        /// Marque un node précis comme impacté (collision véhicule-véhicule
+        /// résolue hors du Step, ou impact scripté) : seuls les beams proches
+        /// de ce node pourront se déformer ou casser.
+        /// </summary>
+        public void NotifyNodeImpact(int nodeIndex, float normalSpeed)
+        {
+            if (nodeIndex < 0 || nodeIndex >= _nodeCount)
+                return;
+            if (normalSpeed < ImpactDamageMinSpeed)
+                return;
+
+            // Un contact déjà en cours ne relance pas la fenêtre de dégâts
+            // (sinon un frottement ou un contact prolongé finit par ronger
+            // toute la voiture). Seule une frappe nettement plus forte
+            // rouvre la fenêtre.
+            bool active = _nodeImpactTimer[nodeIndex] > 0f;
+            if (active && normalSpeed < _nodeImpactSpeed[nodeIndex] * 1.5f + 1f)
+                return;
+
+            _nodeImpactSpeed[nodeIndex] = normalSpeed;
+            _nodeImpactTimer[nodeIndex] = ImpactMemorySeconds;
+        }
+
+        /// <summary>
+        /// Impact scripté / externe global : marque tous les nodes comme
+        /// impactés (outils, tests, dégâts scénarisés).
         /// </summary>
         public void NotifyExternalImpact(float speed)
         {
-            if (speed >= ImpactDamageMinSpeed)
-                _impactMemoryTimer = MathF.Max(_impactMemoryTimer, ImpactMemorySeconds);
+            if (speed < ImpactDamageMinSpeed)
+                return;
+            for (int i = 0; i < _nodeCount; i++)
+                NotifyNodeImpact(i, speed);
         }
 
         /// <summary>Casse un beam immédiatement (dégâts scriptés, tests, événements).</summary>
@@ -152,6 +219,9 @@ namespace BeamMG.Simulation.SoftBody
             BrokenBeamCount = 0;
             BrokenBeamsThisStep = 0;
             LastBrokenBeamIndex = -1;
+            Array.Clear(_nodeImpactSpeed, 0, _nodeCount);
+            Array.Clear(_nodeImpactTimer, 0, _nodeCount);
+            Array.Clear(_damageZone, 0, _nodeCount);
         }
 
         public int AddStaticBox(
@@ -442,7 +512,13 @@ namespace BeamMG.Simulation.SoftBody
 
             ClearForces();
             ImpactSpeedThisStep = 0f;
-            _impactMemoryTimer = 0f;
+            Array.Clear(_nodeImpactSpeed, 0, _nodeCount);
+            Array.Clear(_nodeImpactTimer, 0, _nodeCount);
+            Array.Clear(_damageZone, 0, _nodeCount);
+            Array.Clear(_vehiclePendingActive, 0, _nodeCount);
+            Array.Clear(_vehiclePendingImpact, 0, _nodeCount);
+            _vehicleSessionIdle = 0f;
+            _vehicleSessionPeak = 0f;
         }
 
         public void Step(float deltaTime)
@@ -455,7 +531,28 @@ namespace BeamMG.Simulation.SoftBody
 
             Array.Clear(_grounded, 0, _nodeCount);
             UpdateStaticContactCulling();
-            _impactMemoryTimer = MathF.Max(0f, _impactMemoryTimer - deltaTime);
+            for (int i = 0; i < _nodeCount; i++)
+            {
+                if (_nodeImpactTimer[i] <= 0f)
+                    continue;
+                _nodeImpactTimer[i] -= deltaTime;
+                if (_nodeImpactTimer[i] <= 0f)
+                {
+                    _nodeImpactTimer[i] = 0f;
+                    _nodeImpactSpeed[i] = 0f;
+                }
+            }
+
+            if (_vehicleSessionIdle > 0f)
+            {
+                _vehicleSessionIdle -= deltaTime;
+                if (_vehicleSessionIdle <= 0f)
+                {
+                    _vehicleSessionIdle = 0f;
+                    _vehicleSessionPeak = 0f;
+                }
+            }
+
             BrokenBeamsThisStep = 0;
             ImpactSpeedThisStep = 0f;
             MaxStrainThisStep = 0f;
@@ -487,9 +584,6 @@ namespace BeamMG.Simulation.SoftBody
 
             ApplyGroundFriction(deltaTime);
             ClearForces();
-
-            if (ImpactSpeedThisStep >= ImpactDamageMinSpeed)
-                _impactMemoryTimer = ImpactMemorySeconds;
         }
 
         private void Integrate(float dt)
@@ -929,6 +1023,7 @@ namespace BeamMG.Simulation.SoftBody
                     float groundImpact = -_preSolveVelocity[i].Y;
                     if (groundImpact > ImpactSpeedThisStep)
                         ImpactSpeedThisStep = groundImpact;
+                    NotifyNodeImpact(i, groundImpact);
                 }
 
                 if (_wallContact[i])
@@ -943,6 +1038,7 @@ namespace BeamMG.Simulation.SoftBody
                         float wallImpact = -preNormal;
                         if (wallImpact > ImpactSpeedThisStep)
                             ImpactSpeedThisStep = wallImpact;
+                        NotifyNodeImpact(i, wallImpact);
 
                         // Rebond sur la vitesse normale d'avant résolution
                         // (la projection de position, elle, annule la vitesse).
@@ -1034,6 +1130,176 @@ namespace BeamMG.Simulation.SoftBody
             }
         }
 
+        /// <summary>Début de frame de résolution des contacts véhicule-véhicule.</summary>
+        public void BeginVehicleContactFrame()
+        {
+            for (int i = 0; i < _nodeCount; i++)
+            {
+                _vehiclePendingActive[i] = false;
+                _vehiclePendingImpact[i] = 0f;
+            }
+        }
+
+        /// <summary>Signale un node en contact avec un autre véhicule (vitesse d'approche en m/s).</summary>
+        public void ReportVehicleContact(int nodeIndex, float approachSpeed)
+        {
+            if (nodeIndex < 0 || nodeIndex >= _nodeCount)
+                return;
+            if (approachSpeed < VehicleDamageMinSpeed)
+                return;
+            if (!_vehiclePendingActive[nodeIndex] ||
+                approachSpeed > _vehiclePendingImpact[nodeIndex])
+            {
+                _vehiclePendingActive[nodeIndex] = true;
+                _vehiclePendingImpact[nodeIndex] = approachSpeed;
+            }
+        }
+
+        /// <summary>
+        /// Applique les dégâts localisés du contact véhicule-véhicule de la
+        /// frame. Une seule fois par « session » de contact (ou si une frappe
+        /// nettement plus forte survient) pour éviter qu'un contact prolongé
+        /// ne ronge la voiture image après image.
+        /// </summary>
+        public void EndVehicleContactDamage()
+        {
+            float frameMax = 0f;
+            for (int i = 0; i < _nodeCount; i++)
+            {
+                if (_vehiclePendingActive[i] && _vehiclePendingImpact[i] > frameMax)
+                    frameMax = _vehiclePendingImpact[i];
+            }
+
+            if (frameMax < VehicleDamageMinSpeed)
+                return;
+
+            bool contactOngoing = _vehicleSessionIdle > 0f;
+            bool harderHit = frameMax > _vehicleSessionPeak * 1.35f + 1.5f;
+            if (!contactOngoing || harderHit)
+            {
+                ApplyDirectVehicleDamage(frameMax);
+                if (!contactOngoing || frameMax > _vehicleSessionPeak)
+                    _vehicleSessionPeak = frameMax;
+            }
+
+            // Tant que le contact dure, la session reste ouverte : on ne
+            // redispense pas de dégâts image après image (pas de voiture
+            // qui se désintègre pendant qu'elle frotte contre l'autre).
+            _vehicleSessionIdle = 0.2f;
+        }
+
+        private void ApplyDirectVehicleDamage(float vMax)
+        {
+            int n = _nodeCount;
+            int tail = 0;
+            for (int i = 0; i < n; i++)
+            {
+                _bfsDistance[i] = int.MaxValue;
+                if (_vehiclePendingActive[i])
+                {
+                    _bfsDistance[i] = 0;
+                    _bfsQueue[tail++] = i;
+                }
+            }
+
+            if (tail == 0)
+                return;
+
+            EnsureAdjacency();
+            int hops = Math.Max(0, VehicleDamageHops);
+            int head = 0;
+            while (head < tail)
+            {
+                int node = _bfsQueue[head++];
+                int distance = _bfsDistance[node];
+                if (distance >= hops)
+                    continue;
+
+                int start = _adjOffset[node];
+                int end = _adjOffset[node + 1];
+                for (int k = start; k < end; k++)
+                {
+                    int next = _adjNodes[k];
+                    int nextDistance = distance + 1;
+                    if (nextDistance >= _bfsDistance[next])
+                        continue;
+                    _bfsDistance[next] = nextDistance;
+                    _bfsQueue[tail++] = next;
+                }
+            }
+
+            float speedFactor = ClampValue((vMax - VehicleDamageMinSpeed) / 18f, 0f, 1.6f);
+            float baseDent = MathF.Max(0f, VehicleImpactDentMax) * speedFactor;
+
+            // Écrasement local : les beams proches du contact se raccourcissent
+            // progressivement (effet de tôle froissée, y compris sur les côtés
+            // où aucun beam n'est cassable).
+            if (baseDent > 0f)
+            {
+                for (int b = 0; b < _beamCount; b++)
+                {
+                    ref SoftBodyBeam beam = ref _beams[b];
+                    if (beam.IsBroken)
+                        continue;
+
+                    float weight = MathF.Max(
+                        NodeDentWeight(beam.NodeA),
+                        NodeDentWeight(beam.NodeB));
+                    if (weight <= 0f)
+                        continue;
+
+                    float amount = baseDent * weight;
+                    if (amount > 0.12f)
+                        amount = 0.12f;
+                    beam.RestLength = MathF.Max(1e-4f, beam.RestLength * (1f - amount));
+                }
+            }
+
+            // Ruptures : on casse les beams les plus faibles de la zone.
+            if (vMax > VehicleImpactBreakThreshold && VehicleImpactBreakPerSpeed > 0f)
+            {
+                int target = (int)MathF.Floor(
+                    (vMax - VehicleImpactBreakThreshold) * VehicleImpactBreakPerSpeed);
+                for (int count = 0; count < target; count++)
+                {
+                    int best = -1;
+                    float bestThreshold = float.MaxValue;
+                    for (int b = 0; b < _beamCount; b++)
+                    {
+                        ref SoftBodyBeam beam = ref _beams[b];
+                        if (beam.IsBroken)
+                            continue;
+                        if (beam.BreakStrain <= 0f || beam.BreakStrain > StructuralBreakStrain)
+                            continue;
+
+                        float weight = MathF.Max(
+                            NodeDentWeight(beam.NodeA),
+                            NodeDentWeight(beam.NodeB));
+                        if (weight <= 0f)
+                            continue;
+
+                        if (beam.BreakStrain < bestThreshold)
+                        {
+                            bestThreshold = beam.BreakStrain;
+                            best = b;
+                        }
+                    }
+
+                    if (best < 0)
+                        break;
+                    BreakBeam(best);
+                }
+            }
+        }
+
+        private float NodeDentWeight(int node)
+        {
+            int distance = _bfsDistance[node];
+            if (distance == int.MaxValue)
+                return 0f;
+            return 1f / (1f + distance);
+        }
+
         private const float StructuralBreakStrain = 5f;
 
         private static bool IsStructuralBeam(in SoftBodyBeam beam) =>
@@ -1043,12 +1309,11 @@ namespace BeamMG.Simulation.SoftBody
         {
             float creep = Clamp01(PlasticCreep);
 
-            // Seul un impact (contact brutal contre le décor, le sol ou un
-            // autre véhicule) autorise le fluage plastique et la rupture. Un
-            // frein à main à haute vitesse ou un virage appuie fort sur les
-            // pneus mais ne déforme pas le châssis.
-            bool impactActive = _impactMemoryTimer > 0f ||
-                                ImpactSpeedThisStep >= ImpactDamageMinSpeed;
+            // Seuls les beams proches d'un node réellement impacté (contact
+            // contre le décor, le sol ou un autre véhicule) peuvent fluer ou
+            // casser. Un frein à main, un spin ou une accélération à haute
+            // vitesse n'ont pas de node marqué : la caisse reste élastique.
+            UpdateDamageZone();
 
             for (int i = 0; i < _beamCount; i++)
             {
@@ -1057,7 +1322,8 @@ namespace BeamMG.Simulation.SoftBody
                 if (maxStrain > MaxStrainThisStep)
                     MaxStrainThisStep = maxStrain;
 
-                if (!impactActive || beam.IsBroken || beam.RestLength <= 1e-5f)
+                bool inZone = _damageZone[beam.NodeA] || _damageZone[beam.NodeB];
+                if (!inZone || beam.IsBroken || beam.RestLength <= 1e-5f)
                     continue;
 
                 if (beam.BreakStrain > 0f && maxStrain >= beam.BreakStrain)
@@ -1184,6 +1450,94 @@ namespace BeamMG.Simulation.SoftBody
             }
 
             _detachPartCount = partCount;
+        }
+
+        /// <summary>
+        /// Calcule les nodes situés à moins de DamagePropagationHops beams
+        /// d'un node impacté (BFS sur le graphe de beams). Zone vide = aucun
+        /// impact en cours, donc aucun dégât possible.
+        /// </summary>
+        private void UpdateDamageZone()
+        {
+            int n = _nodeCount;
+            int tail = 0;
+            for (int i = 0; i < n; i++)
+            {
+                _bfsDistance[i] = int.MaxValue;
+                _damageZone[i] = false;
+                if (_nodeImpactTimer[i] > 0f)
+                {
+                    _bfsDistance[i] = 0;
+                    _damageZone[i] = true;
+                    _bfsQueue[tail++] = i;
+                }
+            }
+
+            if (tail == 0)
+                return;
+
+            EnsureAdjacency();
+            int hops = Math.Max(0, DamagePropagationHops);
+            int head = 0;
+            while (head < tail)
+            {
+                int node = _bfsQueue[head++];
+                int distance = _bfsDistance[node];
+                if (distance >= hops)
+                    continue;
+
+                int start = _adjOffset[node];
+                int end = _adjOffset[node + 1];
+                for (int k = start; k < end; k++)
+                {
+                    int next = _adjNodes[k];
+                    int nextDistance = distance + 1;
+                    if (nextDistance >= _bfsDistance[next])
+                        continue;
+
+                    _bfsDistance[next] = nextDistance;
+                    _damageZone[next] = true;
+                    _bfsQueue[tail++] = next;
+                }
+            }
+        }
+
+        /// <summary>Liste d'adjacence des nodes (CSR), reconstruite si les beams changent.</summary>
+        private void EnsureAdjacency()
+        {
+            int n = _nodeCount;
+            if (_adjBeamCount == _beamCount && _adjNodeCount == n)
+                return;
+
+            _adjBeamCount = _beamCount;
+            _adjNodeCount = n;
+
+            if (_adjOffset.Length < n + 1)
+                _adjOffset = new int[n + 1];
+            Array.Clear(_adjOffset, 0, n + 1);
+
+            for (int b = 0; b < _beamCount; b++)
+            {
+                ref SoftBodyBeam beam = ref _beams[b];
+                _adjOffset[beam.NodeA + 1]++;
+                _adjOffset[beam.NodeB + 1]++;
+            }
+
+            for (int i = 0; i < n; i++)
+                _adjOffset[i + 1] += _adjOffset[i];
+
+            int total = _adjOffset[n];
+            if (_adjNodes.Length < total)
+                _adjNodes = new int[Math.Max(total, 16)];
+
+            var cursor = new int[n];
+            Array.Copy(_adjOffset, cursor, n);
+            for (int b = 0; b < _beamCount; b++)
+            {
+                ref SoftBodyBeam beam = ref _beams[b];
+                _adjNodes[cursor[beam.NodeA]++] = beam.NodeB;
+                _adjNodes[cursor[beam.NodeB]++] = beam.NodeA;
+            }
         }
 
         private void TryDetachParts()
@@ -1313,6 +1667,13 @@ namespace BeamMG.Simulation.SoftBody
             Array.Resize(ref _wallPenetration, size);
             Array.Resize(ref _preSolveVelocity, size);
             Array.Resize(ref _restPositions, size);
+            Array.Resize(ref _nodeImpactSpeed, size);
+            Array.Resize(ref _nodeImpactTimer, size);
+            Array.Resize(ref _damageZone, size);
+            Array.Resize(ref _bfsDistance, size);
+            Array.Resize(ref _bfsQueue, size);
+            Array.Resize(ref _vehiclePendingImpact, size);
+            Array.Resize(ref _vehiclePendingActive, size);
         }
 
         private void EnsureBeamCapacity(int required)

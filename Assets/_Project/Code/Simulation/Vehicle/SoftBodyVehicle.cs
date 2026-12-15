@@ -101,6 +101,9 @@ namespace BeamMG.Simulation.Vehicle
             World.Substeps = 6;
             World.Iterations = 4;
             World.ProgressiveDetachment = true;
+            // Fluage plastique modéré : une collision plie sans étirer la
+            // caisse de façon irréaliste.
+            World.PlasticCreep = 0.03f;
             // Le damping global ne doit pas servir de frein aérodynamique :
             // à 0.1 /s il mangeait ~1.7 m/s² à 60 km/h. Les beams et la
             // suspension amortissent déjà la structure.

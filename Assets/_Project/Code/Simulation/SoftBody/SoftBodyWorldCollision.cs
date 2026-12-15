@@ -10,6 +10,7 @@ namespace BeamMG.Simulation.SoftBody
     /// </summary>
     public static class SoftBodyWorldCollision
     {
+
         public static int Resolve(
             SoftBodyWorld a,
             SoftBodyWorld b,
@@ -30,8 +31,15 @@ namespace BeamMG.Simulation.SoftBody
             if (a == null || b == null || a.NodeCount == 0 || b.NodeCount == 0)
                 return 0;
 
+            a.BeginVehicleContactFrame();
+            b.BeginVehicleContactFrame();
+
             if (!BoundsOverlap(a, b))
+            {
+                a.EndVehicleContactDamage();
+                b.EndVehicleContactDamage();
                 return 0;
+            }
 
             float restitutionClamped = Clamp01(restitution);
             float frictionClamped = Clamp01(friction);
@@ -84,6 +92,12 @@ namespace BeamMG.Simulation.SoftBody
                         if (approachSpeed > impactSpeed)
                             impactSpeed = approachSpeed;
 
+                        // Dégâts localisés véhicule-véhicule : les nodes en
+                        // contact sont accumulés pour cette frame puis traités
+                        // en fin de résolution (écrasement + ruptures locales).
+                        a.ReportVehicleContact(i, approachSpeed);
+                        b.ReportVehicleContact(j, approachSpeed);
+
                         float normalImpulse =
                             -(1f + restitutionClamped) * normalSpeed / invSum;
 
@@ -111,6 +125,8 @@ namespace BeamMG.Simulation.SoftBody
                 }
             }
 
+            a.EndVehicleContactDamage();
+            b.EndVehicleContactDamage();
             return contacts;
         }
 

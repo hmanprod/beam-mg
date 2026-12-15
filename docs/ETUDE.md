@@ -209,12 +209,30 @@ inverses.
 - **Rupture** : si `|strain| > breakStrain`, le beam est marqué `broken` et
   n'applique plus de force. Les pièces détachables sont des sous-ensembles de
   beams avec un seuil bas.
-- **Dégâts uniquement sur impact** : le fluage plastique et la rupture ne
-  s'appliquent que si `ImpactSpeedThisStep ≥ ImpactDamageMinSpeed` (4,5 m/s)
-  ou dans les 0,25 s qui suivent un impact (mur, sol, véhicule via
-  `NotifyExternalImpact`). En dehors, les beams restent élastiques : frein à
-  main, spin à 200 km/h ou accélération à fond ne déforment pas la caisse
-  (vérifié : 0 beam déformé/cassé sur 12 s plein gaz + frein à main à 112 km/h).
+- **Dégâts locaux sur contact uniquement** : chaque contact de node (mur,
+  boîte, cylindre, maillage, sol) dont la vitesse normale d'approche atteint
+  `ImpactDamageMinSpeed` (4,5 m/s) marque ce node (`NotifyNodeImpact`) pour
+  0,12 s ; un contact déjà en cours ne relance pas la fenêtre (seule une
+  frappe nettement plus forte la rouvre), ce qui évite qu'un frottement
+  prolongé ne ronge la voiture. Un BFS sur le graphe de beams
+  (`DamagePropagationHops = 2`) limite le fluage/rupture aux beams proches des
+  nodes marqués : les dégâts restent localisés au point d'impact. Sans node
+  marqué, les beams restent purement élastiques. Vérifié en live : 0 beam
+  déformé/cassé sur spin 48 km/h, spin 200 km/h, slalom 144 km/h, 12 s plein
+  gaz + frein à main à 112 km/h ou accélération jusqu'à 200 km/h.
+- **Véhicule-véhicule** : `SoftBodyWorldCollision.Resolve` résout les contacts
+  node/sphère (restitution + friction) mais les dégâts ne passent pas par la
+  déformation XPBD (trop chaotique entre deux mondes) : les nodes en contact
+  sont accumulés par frame puis `EndVehicleContactDamage` applique **une fois
+  par session de contact** un écrasement local des beams proches
+  (`VehicleImpactDentMax = 0,05`) et la rupture des beams cassables les plus
+  faibles de la zone (`VehicleImpactBreakThreshold = 5 m/s`,
+  `VehicleImpactBreakPerSpeed = 1`). Mesuré : 35 km/h → 0 beam cassé, 54 km/h
+  → ~4 par voiture, 90 km/h → ~14, 140 km/h → 32/16 + pièces. Limite connue :
+  la résolution physique node/node legacy laisse encore les carrosseries
+  s'interpénétrer à vitesse élevée (contacts continus à venir).
+- **Fluage** : `PlasticCreep = 0,03` sur le véhicule (au lieu de 0,05) pour un
+  écrasement progressif sans étirement irréaliste des beams.
 - **Détachement progressif** : les pièces sont les composantes du sous-graphe
   de beams structurels (incassables ou `breakStrain > 5`), reliées au châssis
   par des beams « attaches » cassables. Quand ≥ 50 % des attaches d'une pièce
@@ -336,10 +354,10 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 86/86 verts + 2 PlayMode |
+| Tests EditMode | 89/89 verts + 2 PlayMode |
 | Collisions statiques | boîtes, cylindres et maillages triangulaires (`StaticTriangleMesh`) avec friction/restitution ; nodes sans collision ignorés |
 | Véhicule-véhicule | `SoftBodyWorldCollision` : contacts node/sphère entre mondes, séparation pondérée par masse, restitution + friction ; seconde voiture garée dans `TestMap` |
-| Rupture | événement `BeamBroken`, compteurs par pas ; seuils JBeam `Strength/(Spring×L) × BreakStrainScale (0,2)` ; dégâts seulement sur impact (`ImpactDamageMinSpeed = 4,5 m/s`, mémoire 0,25 s) ; mur : 30 km/h ~5, 50 ~9, 70 ~22, 85 ~31, 100 ~68 + 1 pièce détachée (bloc avant, 1 276 vertices) ; reset `RepairAllBeams` + `ResetToRest` ; skinner : poids par composante, triangles inter-composantes masqués |
+| Rupture | événement `BeamBroken`, compteurs par pas ; seuils JBeam `Strength/(Spring×L) × BreakStrainScale (0,2)` ; dégâts locaux sur contact uniquement (`NotifyNodeImpact`, `ImpactDamageMinSpeed = 4,5 m/s`, mémoire 0,12 s, BFS 2 sauts) ; mur : 30 km/h ~4, 50 ~8, 70 ~22, 85 ~32, 100 ~63 + 1 pièce détachée (bloc avant, 1 276 vertices) ; véhicule-véhicule : écrasement + ruptures locales une fois par session (35 km/h 0, 54 ~4, 90 ~14) ; reset `RepairAllBeams` + `ResetToRest` ; skinner : poids par composante, triangles inter-composantes masqués |
 | Audio | `EngineSynth` temps réel : harmoniques, bruit filtré, rupteur, passage ; grincement, roulement par surface (`SurfaceZone`), vent, crash, craquement `BeamBroken` |
 
 Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),

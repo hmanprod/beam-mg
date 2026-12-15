@@ -213,6 +213,37 @@ namespace BeamMG.Tests.SoftBody
         }
 
         [Test]
+        public void NodeImpact_DamageStaysLocalizedAroundImpactedNode()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 0,
+                DamagePropagationHops = 1,
+            };
+
+            // Chaîne de 4 nodes statiques : n0 (impacté) - n1 - n2 - n3.
+            int n0 = world.AddNode(new Float3(0f, 0f, 0f), 0f);
+            int n1 = world.AddNode(new Float3(3f, 0f, 0f), 0f);
+            int n2 = world.AddNode(new Float3(4f, 0f, 0f), 0f);
+            int n3 = world.AddNode(new Float3(7f, 0f, 0f), 0f);
+            int near = world.AddBeam(n0, n1, 1f, yieldStrain: 0.1f, breakStrain: 0.5f);
+            world.AddBeam(n1, n2, 1f, yieldStrain: 0.1f, breakStrain: 0.5f);
+            int far = world.AddBeam(n2, n3, 1f, yieldStrain: 0.1f, breakStrain: 0.5f);
+
+            world.NotifyNodeImpact(n0, 5f);
+            world.Step(1f / 60f);
+
+            Assert.That(world.BeamAt(near).IsBroken, Is.True,
+                "un beam proche du node impacté doit casser");
+            Assert.That(world.BeamAt(far).IsBroken, Is.False,
+                "un beam éloigné de l'impact ne doit pas casser");
+            Assert.That(world.BeamAt(far).RestLength, Is.EqualTo(1f).Within(1e-5f),
+                "aucun fluage hors de la zone d'impact");
+        }
+
+        [Test]
         public void Break_MarksBeamBroken()
         {
             var world = new SoftBodyWorld
