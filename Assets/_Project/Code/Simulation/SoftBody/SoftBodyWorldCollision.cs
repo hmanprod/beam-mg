@@ -16,6 +16,17 @@ namespace BeamMG.Simulation.SoftBody
             float restitution = 0.1f,
             float friction = 0.35f)
         {
+            return Resolve(a, b, restitution, friction, out _);
+        }
+
+        public static int Resolve(
+            SoftBodyWorld a,
+            SoftBodyWorld b,
+            float restitution,
+            float friction,
+            out float impactSpeed)
+        {
+            impactSpeed = 0f;
             if (a == null || b == null || a.NodeCount == 0 || b.NodeCount == 0)
                 return 0;
 
@@ -69,6 +80,10 @@ namespace BeamMG.Simulation.SoftBody
                     float normalSpeed = Float3.Dot(relative, normal);
                     if (normalSpeed < 0f)
                     {
+                        float approachSpeed = -normalSpeed;
+                        if (approachSpeed > impactSpeed)
+                            impactSpeed = approachSpeed;
+
                         float normalImpulse =
                             -(1f + restitutionClamped) * normalSpeed / invSum;
 

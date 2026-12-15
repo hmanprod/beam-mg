@@ -14,10 +14,12 @@ namespace BeamMG.Runtime.Vehicle
         public float Restitution = 0.1f;
         public float Friction = 0.35f;
         public int LastContactCount { get; private set; }
+        public float LastImpactSpeed { get; private set; }
 
         private void LateUpdate()
         {
             LastContactCount = 0;
+            LastImpactSpeed = 0f;
             if (Controllers == null)
                 return;
 
@@ -37,12 +39,22 @@ namespace BeamMG.Runtime.Vehicle
                         ca.Vehicle.World,
                         cb.Vehicle.World,
                         Restitution,
-                        Friction);
+                        Friction,
+                        out float impactSpeed);
 
                     if (contacts <= 0)
                         continue;
 
                     LastContactCount += contacts;
+                    if (impactSpeed > LastImpactSpeed)
+                        LastImpactSpeed = impactSpeed;
+
+                    if (impactSpeed > 1.5f)
+                    {
+                        ca.NotifyImpact(impactSpeed);
+                        cb.NotifyImpact(impactSpeed);
+                    }
+
                     ca.RefreshVisuals();
                     cb.RefreshVisuals();
                 }

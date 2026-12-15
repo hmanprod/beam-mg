@@ -147,15 +147,31 @@ namespace BeamMG.Runtime.TestMap
         {
             GameObject strips = new GameObject("SurfaceStrips");
             float z = 250f;
+            var stripSize = new Vector3(18f, 0.04f, 180f);
 
-            CreateBox(strips.transform, "Wet", new Vector3(-45f, 0.03f, z),
-                new Vector3(18f, 0.04f, 180f), Quaternion.identity, _wet);
-            CreateBox(strips.transform, "Dirt", new Vector3(-15f, 0.03f, z),
-                new Vector3(18f, 0.04f, 180f), Quaternion.identity, _dirt);
-            CreateBox(strips.transform, "Gravel", new Vector3(15f, 0.03f, z),
-                new Vector3(18f, 0.04f, 180f), Quaternion.identity, _gravel);
-            CreateBox(strips.transform, "Asphalt", new Vector3(45f, 0.03f, z),
-                new Vector3(18f, 0.04f, 180f), Quaternion.identity, _asphalt);
+            AddSurfaceZone(
+                CreateBox(strips.transform, "Wet", new Vector3(-45f, 0.03f, z),
+                    stripSize, Quaternion.identity, _wet),
+                SurfaceType.Wet, stripSize);
+            AddSurfaceZone(
+                CreateBox(strips.transform, "Dirt", new Vector3(-15f, 0.03f, z),
+                    stripSize, Quaternion.identity, _dirt),
+                SurfaceType.Dirt, stripSize);
+            AddSurfaceZone(
+                CreateBox(strips.transform, "Gravel", new Vector3(15f, 0.03f, z),
+                    stripSize, Quaternion.identity, _gravel),
+                SurfaceType.Gravel, stripSize);
+            AddSurfaceZone(
+                CreateBox(strips.transform, "Asphalt", new Vector3(45f, 0.03f, z),
+                    stripSize, Quaternion.identity, _asphalt),
+                SurfaceType.Asphalt, stripSize);
+        }
+
+        private static void AddSurfaceZone(GameObject box, SurfaceType surface, Vector3 size)
+        {
+            var zone = box.AddComponent<SurfaceZone>();
+            zone.Surface = surface;
+            zone.Size = size;
         }
 
         private void CreateProps()

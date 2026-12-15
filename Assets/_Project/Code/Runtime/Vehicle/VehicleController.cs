@@ -242,6 +242,14 @@ namespace BeamMG.Runtime.Vehicle
             ResetToSpawn();
         }
 
+        /// <summary>Signale un impact (collision véhicule-véhicule) à l'audio.</summary>
+        public void NotifyImpact(float speed)
+        {
+            VehicleAudio audio = GetComponent<VehicleAudio>();
+            if (audio != null)
+                audio.TriggerCrash(speed);
+        }
+
         /// <summary>Force la mise à jour des visuels (après une collision externe).</summary>
         public void RefreshVisuals()
         {

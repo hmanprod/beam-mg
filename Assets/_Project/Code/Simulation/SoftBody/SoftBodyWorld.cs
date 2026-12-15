@@ -57,6 +57,8 @@ namespace BeamMG.Simulation.SoftBody
         /// <summary>Nombre total de beams cassés depuis la création du monde.</summary>
         public int BrokenBeamCount { get; private set; }
         public int LastBrokenBeamIndex { get; private set; } = -1;
+        /// <summary>Vitesse d'impact maximale contre le décor pendant le dernier Step (m/s).</summary>
+        public float ImpactSpeedThisStep { get; private set; }
         /// <summary>Déclenché avec l'index du beam qui vient de casser.</summary>
         public event Action<int> BeamBroken;
 
@@ -372,6 +374,7 @@ namespace BeamMG.Simulation.SoftBody
             Array.Clear(_grounded, 0, _nodeCount);
             UpdateStaticContactCulling();
             BrokenBeamsThisStep = 0;
+            ImpactSpeedThisStep = 0f;
 
             for (int s = 0; s < substeps; s++)
             {
@@ -834,7 +837,12 @@ namespace BeamMG.Simulation.SoftBody
                 Float3 velocity = (node.Position - node.PreviousPosition) * invDt;
 
                 if (_grounded[i])
+                {
                     velocity.Y = MathF.Abs(velocity.Y) * Clamp01(GroundRestitution);
+                    float groundImpact = -_preSolveVelocity[i].Y;
+                    if (groundImpact > ImpactSpeedThisStep)
+                        ImpactSpeedThisStep = groundImpact;
+                }
 
                 if (_wallContact[i])
                 {
@@ -845,6 +853,10 @@ namespace BeamMG.Simulation.SoftBody
 
                     if (preNormal < 0f)
                     {
+                        float wallImpact = -preNormal;
+                        if (wallImpact > ImpactSpeedThisStep)
+                            ImpactSpeedThisStep = wallImpact;
+
                         // Rebond sur la vitesse normale d'avant résolution
                         // (la projection de position, elle, annule la vitesse).
                         float restitution = Clamp01(_wallRestitution[i]);

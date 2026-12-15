@@ -153,6 +153,45 @@ namespace BeamMG.Tests.Audio
             Assert.That(peak, Is.GreaterThan(0.1f), "grincement silencieux");
         }
 
+        [Test]
+        public void EventClips_AreFiniteAndAudible()
+        {
+            AssertClipValid(VehicleAudio.CreateCrashClip(44100, 0.25f), "crash");
+            AssertClipValid(VehicleAudio.CreateBeamBreakClip(44100, 0.2f), "craquement beam");
+            AssertClipValid(VehicleAudio.CreateWindClip(44100, 0.25f), "vent");
+        }
+
+        [Test]
+        public void RollingClips_AreFiniteAndAudibleForEachSurface()
+        {
+            SurfaceType[] surfaces =
+            {
+                SurfaceType.Asphalt,
+                SurfaceType.Gravel,
+                SurfaceType.Dirt,
+                SurfaceType.Wet,
+            };
+
+            for (int i = 0; i < surfaces.Length; i++)
+                AssertClipValid(VehicleAudio.CreateRollingClip(surfaces[i], 44100, 0.25f), "roulement " + surfaces[i]);
+        }
+
+        private static void AssertClipValid(AudioClip clip, string label)
+        {
+            Assert.That(clip, Is.Not.Null, label);
+            var data = new float[clip.samples];
+            Assert.That(clip.GetData(data, 0), Is.True);
+            float peak = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                Assert.That(float.IsNaN(data[i]) || float.IsInfinity(data[i]), Is.False,
+                    $"{label} : échantillon non fini à {i}");
+                peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            }
+            Assert.That(peak, Is.GreaterThan(0.05f), $"{label} : clip silencieux");
+            Assert.That(peak, Is.LessThan(1.0f), $"{label} : clip saturé");
+        }
+
         private static float[] RenderMono(
             EngineSynth synth,
             float seconds,

@@ -313,11 +313,11 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 65/65 verts + 2 PlayMode |
+| Tests EditMode | 69/69 verts + 2 PlayMode |
 | Collisions statiques | boîtes, cylindres et maillages triangulaires (`StaticTriangleMesh`) avec friction/restitution ; nodes sans collision ignorés |
 | Véhicule-véhicule | `SoftBodyWorldCollision` : contacts node/sphère entre mondes, séparation pondérée par masse, restitution + friction ; seconde voiture garée dans `TestMap` |
 | Rupture | événement `BeamBroken`, compteurs par pas ; seuils JBeam `Strength/(Spring×L)` ; détachement de pièces (`BeamPartition` + skinner : poids par composante, triangles inter-composantes masqués) |
-| Audio | `EngineSynth` temps réel : harmoniques d'ordre moteur, bruit filtré, rupteur, coupure de passage ; grincement de pneus procédural |
+| Audio | `EngineSynth` temps réel : harmoniques, bruit filtré, rupteur, passage ; grincement, roulement par surface (`SurfaceZone`), vent, crash, craquement `BeamBroken` |
 
 Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),
 `Assets/_Project/Code/Burst/SoftBody/` (job Burst), tests dans
@@ -348,8 +348,12 @@ tourne. Reste la map de test, le rendu et le réglage du ressenti. Pour 400 node
   limiteur (stroboscope 11 Hz), coupure et synchronisation aux passages de
   rapport, embrayage qui patine, sifflement de boîte discret. Piloté par
   `Powertrain`. Grincement de pneus séparé (slip + frein à main).
-- **À venir** : démarreur, coupure moteur, afterfire, bruit de roulage séparé,
-  impacts échantillonnés, ambiance (ville, vent, circulation).
+- **Événements implémentés** : bruit de roulement par surface via `SurfaceZone`
+  (asphalte / gravier / terre / humide), vent selon la vitesse, impact de crash
+  (thump + bruit filtré + transitoire, volume selon `ImpactSpeedThisStep` et
+  collisions véhicule-véhicule), craquement métallique sur `BeamBroken`.
+- **À venir** : démarreur, coupure moteur, afterfire, impacts localisés
+  (position 3D), ambiance (ville, circulation).
 - FMOD si le nombre d'événements dépasse ce que l'audio Unity gère proprement.
 
 ## 2.5 Outils et modding

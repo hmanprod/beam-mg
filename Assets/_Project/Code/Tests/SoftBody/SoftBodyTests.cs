@@ -635,6 +635,36 @@ namespace BeamMG.Tests.SoftBody
         }
 
         [Test]
+        public void WallImpactSpeedIsReported()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 4,
+                GroundHeight = -100f,
+            };
+
+            world.AddStaticBox(
+                new Float3(0.5f, 0f, 0f),
+                new Float3(0.5f, 5f, 5f),
+                new Float3(1f, 0f, 0f),
+                new Float3(0f, 1f, 0f),
+                new Float3(0f, 0f, 1f));
+
+            int node = world.AddNode(new Float3(-0.15f, 0f, 0f), 1f, 0.1f);
+            world.NodeAt(node).Velocity = new Float3(5f, 0f, 0f);
+
+            world.Step(1f / 60f);
+            Assert.That(world.ImpactSpeedThisStep, Is.GreaterThan(4f),
+                "la vitesse d'impact contre le mur n'est pas reportée");
+
+            world.Step(1f / 60f);
+            Assert.That(world.ImpactSpeedThisStep, Is.LessThan(0.5f),
+                "la vitesse d'impact doit être réinitialisée à chaque pas");
+        }
+
+        [Test]
         public void BreakBeam_MarksBrokenAndFiresEventOnce()
         {
             var world = new SoftBodyWorld { Gravity = Float3.Zero, Substeps = 1, Iterations = 0 };
