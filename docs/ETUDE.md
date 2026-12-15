@@ -254,6 +254,11 @@ inverses.
   (rampes, plateformes, cônes, piles de pneus), pas seulement le plan `y = 0`.
 - Le mesh est recentré horizontalement comme les nodes (`NodeSourceMean` = moyenne
   des nodes source) : passages de roue alignés sur les roues (avant/arrière).
+- Amortissement de suspension : vitesse verticale = `dot(v_anchor, normale du sol)`
+  et non `dot(v_anchor, Up caisse)` — un corps piqué à 100 km/h projetait sa
+  vitesse horizontale sur Up et l'amortisseur soulevait la voiture (2/4 roues au
+  sol, rebonds). Vérifié : 4/4 roues au sol, y constant, Fz total = poids de 0 à
+  123 km/h.
 - Le **visuel des roues** (pneu 0,185 m + jante, rayon 0,2876 m) est centré sur
   le **node d'ancrage** de la roue + offset de suspension : il suit la
   suspension et reste solidaire du passage de roue même caisse déformée ; la

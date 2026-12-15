@@ -577,7 +577,12 @@ namespace BeamMG.Simulation.Vehicle
             float reboundDamping = wheel.ReboundDamping > 0f
                 ? wheel.ReboundDamping
                 : bounceDamping;
-            float anchorVerticalSpeed = Float3.Dot(anchor.Velocity, Up);
+            // Vitesse verticale réelle du node d'ancrage (le long de la normale
+            // du sol), et non selon l'axe Up de la caisse : sinon un véhicule
+            // légèrement piqué/lancé à vitesse élevée projette sa vitesse
+            // horizontale sur Up et l'amortisseur croit à une compression,
+            // ce qui soulève la voiture et la fait rebondir à haute vitesse.
+            float anchorVerticalSpeed = Float3.Dot(anchor.Velocity, normal);
             float damping = anchorVerticalSpeed < 0f ? bounceDamping : reboundDamping;
             float normalForce = springK * compression - damping * anchorVerticalSpeed;
             normalForce = Clamp(normalForce, 0f, MaxNormalForce);

@@ -19,7 +19,8 @@ précharge), 0–100 km/h en ~10 s, arrêt complet au frein. Modèle pneu **Pace
 compact** (forces pures + glissement combiné + sensibilité à la charge +
 carrossage + **adhérence et roulement par surface** : asphalte 1,0 / gravier
 0,72 / terre 0,62 / humide 0,55), ABS et contrôle de traction simplifiés. Suspension à
-**amortissement compression/détente séparé, barre anti-roulis, carrossage/toe,
+**amortissement compression/détente séparé (vitesse verticale projetée sur la
+normale du sol : plus de rebonds/roues levées à haute vitesse), barre anti-roulis, carrossage/toe,
 Ackermann et répartition de freinage**.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, **Espace = frein
 à main**, **C = caméra libre autour de la voiture** (souris pour pivoter,
