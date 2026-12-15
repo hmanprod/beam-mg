@@ -27,6 +27,7 @@ namespace BeamMG.Simulation.Vehicle
         public float DifferentialDecelFactor;
         public float DifferentialPreload;
         public float DifferentialMaxLockTorque;
+        public TransmissionMode TransmissionMode;
     }
 
     [Serializable]

@@ -133,6 +133,125 @@ namespace BeamMG.Tests.Vehicle
         }
 
         [Test]
+        public void Powertrain_DefaultModeIsAutomaticAndCycles()
+        {
+            var powertrain = new Powertrain();
+            Assert.That(powertrain.Mode, Is.EqualTo(TransmissionMode.Automatic));
+
+            powertrain.CycleMode();
+            Assert.That(powertrain.Mode, Is.EqualTo(TransmissionMode.SemiAutomatic));
+            powertrain.CycleMode();
+            Assert.That(powertrain.Mode, Is.EqualTo(TransmissionMode.Manual));
+            powertrain.CycleMode();
+            Assert.That(powertrain.Mode, Is.EqualTo(TransmissionMode.Automatic));
+        }
+
+        [Test]
+        public void Powertrain_SemiAutomaticShiftsOnlyOnRequest()
+        {
+            var powertrain = new Powertrain();
+            powertrain.SetMode(TransmissionMode.SemiAutomatic);
+            float wheelOmega = 0f;
+
+            for (int i = 0; i < 120; i++)
+            {
+                powertrain.Update(Dt, 1f, 0f, wheelOmega);
+                wheelOmega += powertrain.WheelTorque / WheelAxleInertia * Dt;
+            }
+
+            Assert.That(powertrain.Gear, Is.EqualTo(0),
+                "la boîte semi-auto ne doit pas passer seule à bas régime");
+
+            powertrain.RequestUpshift();
+            powertrain.Update(Dt, 1f, 0f, wheelOmega);
+            Assert.That(powertrain.Gear, Is.EqualTo(1),
+                "le passage demandé n'est pas appliqué");
+        }
+
+        [Test]
+        public void Powertrain_ManualShiftRequiresClutch()
+        {
+            var powertrain = new Powertrain();
+            powertrain.SetMode(TransmissionMode.Manual);
+            float wheelOmega = 0f;
+
+            for (int i = 0; i < 60; i++)
+            {
+                powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            }
+
+            powertrain.RequestUpshift();
+            powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            Assert.That(powertrain.Gear, Is.EqualTo(0),
+                "une boîte manuelle doit refuser le passage sans débrayer");
+
+            powertrain.ClutchPedal = 1f;
+            powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            powertrain.RequestUpshift();
+            powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            Assert.That(powertrain.Gear, Is.EqualTo(1),
+                "le passage manuel avec embrayage enfoncé n'est pas appliqué");
+        }
+
+        [Test]
+        public void Powertrain_ManualClutchPedalControlsEngagement()
+        {
+            var powertrain = new Powertrain();
+            powertrain.SetMode(TransmissionMode.Manual);
+            powertrain.ClutchPedal = 1f;
+            float wheelOmega = 0f;
+
+            for (int i = 0; i < 60; i++)
+                powertrain.Update(Dt, 0f, 0f, wheelOmega);
+
+            Assert.That(powertrain.ClutchEngagement, Is.LessThan(0.1f),
+                "l'embrayage devrait être débrayé pédale enfoncée");
+
+            powertrain.ClutchPedal = 0f;
+            for (int i = 0; i < 90; i++)
+                powertrain.Update(Dt, 0f, 0f, wheelOmega);
+
+            Assert.That(powertrain.ClutchEngagement, Is.GreaterThan(0.9f),
+                "l'embrayage devrait se refermer pédale relâchée");
+        }
+
+        [Test]
+        public void Powertrain_ManualClutchEngagedAtIdleDoesNotCreep()
+        {
+            var powertrain = new Powertrain();
+            powertrain.SetMode(TransmissionMode.Manual);
+            powertrain.Reset();
+
+            float wheelOmega = 0f;
+            for (int i = 0; i < 120; i++)
+                powertrain.Update(Dt, 0f, 0f, wheelOmega);
+
+            Assert.That(powertrain.EngineStalled, Is.True,
+                "le moteur devrait caler embrayage collé au ralenti sans gaz");
+            Assert.That(MathF.Abs(powertrain.WheelTorque), Is.LessThan(1f),
+                "un moteur calé ne doit pas pousser la voiture");
+            Assert.That(powertrain.Rpm, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void Powertrain_ManualStalledEngineRestartsWithClutchAndThrottle()
+        {
+            var powertrain = new Powertrain();
+            powertrain.SetMode(TransmissionMode.Manual);
+            powertrain.Reset();
+
+            for (int i = 0; i < 120; i++)
+                powertrain.Update(Dt, 0f, 0f, 0f);
+            Assert.That(powertrain.EngineStalled, Is.True);
+
+            powertrain.ClutchPedal = 1f;
+            powertrain.Update(Dt, 1f, 0f, 0f);
+
+            Assert.That(powertrain.EngineStalled, Is.False);
+            Assert.That(powertrain.Rpm, Is.GreaterThan(100f));
+        }
+
+        [Test]
         public void Powertrain_ResetRestoresIdleAndFirstGear()
         {
             var powertrain = new Powertrain();

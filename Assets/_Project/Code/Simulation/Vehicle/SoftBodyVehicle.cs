@@ -875,6 +875,8 @@ namespace BeamMG.Simulation.Vehicle
             if (definition.DifferentialMaxLockTorque > 0f)
                 vehicle.LsdMaxLockTorque = definition.DifferentialMaxLockTorque;
 
+            vehicle.Powertrain.SetMode(definition.TransmissionMode);
+
             return vehicle;
         }
 

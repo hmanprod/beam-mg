@@ -250,12 +250,16 @@ inverses.
 
 ### 2.2.5 Groupe motopropulseur
 
-- **Implémenté (automatique)** : moteur à courbe de couple JBeam (couple,
-  ralenti 800, limiteur 6700, inertie 0.08, friction 12, frein moteur 33),
-  embrayage automatique (lancement, patinage, verrouillage), boîte automatique
-  5 rapports aux **ratios réels JBeam 5M** (3.58, 1.94, 1.34, 0.97, 0.81) +
-  finale **4.11** (config base_gx), coupure et synchronisation de régime,
-  frein moteur, couple aux roues motrices. `Simulation/Vehicle/Powertrain.cs`.
+- **Implémenté (3 modes)** : `TransmissionMode` = **Automatique** (défaut),
+  **Semi-automatique** (passages demandés `E/Q`, protection anti-surchauffe
+  automatique, embrayage auto) et **Manuelle** (passages `E/Q` embrayage
+  enfoncé `Maj`, pédale d'embrayage manuelle, calage moteur au ralenti
+  embrayage collé sans gaz, redémarrage embrayage + gaz), cycle en jeu via
+  `T`. Moteur à courbe de couple JBeam (ralenti 800, limiteur 6700, inertie
+  0.08, friction 12, frein moteur 33), boîte 5 rapports aux **ratios réels
+  JBeam 5M** (3.58, 1.94, 1.34, 0.97, 0.81) + finale **4.11** (config base_gx),
+  coupure et synchronisation de régime, frein moteur, couple aux roues
+  motrices. `Simulation/Vehicle/Powertrain.cs`.
 - **Différentiel (phase 3, clean-room VDrift)** : ouvert par défaut (couple
   réparti également, vitesses libres) ; LSD optionnel avec précharge,
   blocage vitesse (`LsdSpeedStiffness`), blocage couple (`LsdTorqueRatio`),
@@ -313,7 +317,7 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 69/69 verts + 2 PlayMode |
+| Tests EditMode | 75/75 verts + 2 PlayMode |
 | Collisions statiques | boîtes, cylindres et maillages triangulaires (`StaticTriangleMesh`) avec friction/restitution ; nodes sans collision ignorés |
 | Véhicule-véhicule | `SoftBodyWorldCollision` : contacts node/sphère entre mondes, séparation pondérée par masse, restitution + friction ; seconde voiture garée dans `TestMap` |
 | Rupture | événement `BeamBroken`, compteurs par pas ; seuils JBeam `Strength/(Spring×L)` ; détachement de pièces (`BeamPartition` + skinner : poids par composante, triangles inter-composantes masqués) |
@@ -616,6 +620,7 @@ bâtiments, trottoirs, ponts et exporte heightmap/GeoJSON. Voir
 **Implémentation** : le greybox est généré par `TestMapBootstrap` dans la scène
 `Assets/_Project/Scenes/TestMap.unity` (menu `beam-mg/Build Test Map Scene`).
 Le véhicule se conduit à la manette ou au clavier (WASD, Espace = frein à main,
+E/Q = rapports, Maj = embrayage, T = mode de boîte auto/semi/manuelle,
 C = caméra libre à la souris, R = reset), avec caméra de poursuite et HUD. Les murs, rampes et barrières sont des boîtes statiques
 (`SoftBodyBox`) ; les poteaux, piles de pneus et cônes sont des cylindres
 statiques (`SoftBodyCylinder`) que la caisse ne traverse pas. Les roues peuvent

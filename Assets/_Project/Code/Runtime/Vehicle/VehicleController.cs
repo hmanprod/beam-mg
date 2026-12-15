@@ -190,6 +190,7 @@ namespace BeamMG.Runtime.Vehicle
             float throttle = 0f;
             float brake = 0f;
             float handbrake = 0f;
+            float clutch = 0f;
             float steer = 0f;
 
             Keyboard keyboard = Keyboard.current;
@@ -205,6 +206,14 @@ namespace BeamMG.Runtime.Vehicle
                     steer += 1f;
                 if (keyboard.spaceKey.isPressed)
                     handbrake = 1f;
+                if (keyboard.leftShiftKey.isPressed)
+                    clutch = 1f;
+                if (keyboard.eKey.wasPressedThisFrame)
+                    Vehicle.Powertrain.RequestUpshift();
+                if (keyboard.qKey.wasPressedThisFrame)
+                    Vehicle.Powertrain.RequestDownshift();
+                if (keyboard.tKey.wasPressedThisFrame)
+                    Vehicle.Powertrain.CycleMode();
                 if (keyboard.rKey.wasPressedThisFrame)
                     ResetVehicle();
             }
@@ -217,6 +226,14 @@ namespace BeamMG.Runtime.Vehicle
                 brake += gamepad.leftTrigger.ReadValue();
                 if (gamepad.rightShoulder.isPressed)
                     handbrake = 1f;
+                if (gamepad.leftShoulder.isPressed)
+                    clutch = 1f;
+                if (gamepad.dpad.up.wasPressedThisFrame)
+                    Vehicle.Powertrain.RequestUpshift();
+                if (gamepad.dpad.down.wasPressedThisFrame)
+                    Vehicle.Powertrain.RequestDownshift();
+                if (gamepad.startButton.wasPressedThisFrame)
+                    Vehicle.Powertrain.CycleMode();
                 if (gamepad.buttonSouth.wasPressedThisFrame)
                     ResetVehicle();
             }
@@ -225,6 +242,7 @@ namespace BeamMG.Runtime.Vehicle
             Vehicle.Brake = Mathf.Clamp01(brake);
             Vehicle.Handbrake = Mathf.Clamp01(handbrake);
             Vehicle.Steering = Mathf.Clamp(steer, -1f, 1f);
+            Vehicle.Powertrain.ClutchPedal = Mathf.Clamp01(clutch);
         }
 
         public void ResetToSpawn()
@@ -478,22 +496,27 @@ namespace BeamMG.Runtime.Vehicle
 
             float speedKmh = Mathf.Abs(Vehicle.Speed) * 3.6f;
             Powertrain powertrain = Vehicle.Powertrain;
+            string mode = powertrain.Mode == TransmissionMode.Automatic
+                ? "Auto"
+                : powertrain.Mode == TransmissionMode.SemiAutomatic
+                    ? "Semi"
+                    : "Manu";
             string drivetrain;
             if (powertrain.IsShifting)
             {
-                drivetrain = $"Rapport {powertrain.Gear + 1} · {powertrain.Rpm:0} tr/min · PASSAGE";
+                drivetrain = $"{mode} · R{powertrain.Gear + 1} · {powertrain.Rpm:0} tr/min · PASSAGE";
             }
             else
             {
                 string clutch = powertrain.ClutchLocked
                     ? "100%"
                     : $"{powertrain.ClutchEngagement * 100f:0}%";
-                drivetrain = $"Rapport {powertrain.Gear + 1} · {powertrain.Rpm:0} tr/min · Embrayage {clutch}";
+                drivetrain = $"{mode} · R{powertrain.Gear + 1} · {powertrain.Rpm:0} tr/min · Embrayage {clutch}";
                 if (powertrain.RevLimiterActive)
                     drivetrain += " · LIMITEUR";
             }
 
-            GUI.Box(new Rect(12f, 12f, 390f, 198f), "beam-mg — prototype");
+            GUI.Box(new Rect(12f, 12f, 390f, 218f), "beam-mg — prototype");
             GUI.Label(new Rect(24f, 38f, 366f, 20f), $"Vitesse : {speedKmh:0} km/h");
             GUI.Label(new Rect(24f, 58f, 366f, 20f), drivetrain);
             GUI.Label(new Rect(24f, 78f, 366f, 20f), $"Roues au sol : {grounded}/4");
@@ -514,6 +537,8 @@ namespace BeamMG.Runtime.Vehicle
                 "WASD / manette · Espace = frein à main · R = reset");
             GUI.Label(new Rect(24f, 178f, 366f, 20f),
                 "C : caméra libre (souris = pivoter, 2 doigts = zoom)");
+            GUI.Label(new Rect(24f, 198f, 366f, 20f),
+                "E/Q vitesses · Maj = embrayage · T = mode boîte");
         }
     }
 }

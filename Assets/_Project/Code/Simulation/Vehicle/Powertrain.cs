@@ -2,10 +2,17 @@ using System;
 
 namespace BeamMG.Simulation.Vehicle
 {
+    public enum TransmissionMode
+    {
+        Automatic,
+        SemiAutomatic,
+        Manual,
+    }
+
     /// <summary>
-    /// Chaîne cinématique automatique : moteur thermique (courbe de couple,
-    /// inertie, friction, frein moteur, limiteur), embrayage automatique et
-    /// boîte de vitesses automatique. Module C# pur, sans UnityEngine.
+    /// Chaîne cinématique : moteur thermique (courbe de couple, inertie,
+    /// friction, frein moteur, limiteur), embrayage (auto ou manuel selon le
+    /// mode) et boîte de vitesses. Module C# pur, sans UnityEngine.
     /// </summary>
     public sealed class Powertrain
     {
@@ -32,6 +39,14 @@ namespace BeamMG.Simulation.Vehicle
         public float DownShiftRpm = 2300f;
         public float LaunchStartRpm = 950f;
         public float LaunchSpanRpm = 1100f;
+
+        /// <summary>Mode de boîte : auto, semi-auto (passages manuels, embrayage auto), manuel.</summary>
+        public TransmissionMode Mode = TransmissionMode.Automatic;
+        /// <summary>Pédale d'embrayage manuelle (0 = relâchée, 1 = enfoncée).</summary>
+        public float ClutchPedal;
+
+        private bool _shiftUpRequested;
+        private bool _shiftDownRequested;
 
         private float[] _torqueRpm;
         private float[] _torqueNm;
@@ -63,6 +78,7 @@ namespace BeamMG.Simulation.Vehicle
         public bool ClutchLocked => _clutchLocked;
         public bool IsShifting => _shiftTimer > 0f;
         public bool RevLimiterActive { get; private set; }
+        public bool EngineStalled { get; private set; }
         public float ShiftCut { get; private set; }
         public float GearWhineHz { get; private set; }
 
@@ -150,6 +166,40 @@ namespace BeamMG.Simulation.Vehicle
             _shiftTimer = 0f;
             _shiftUp = false;
             _revCut = false;
+            EngineStalled = false;
+        }
+
+        public void SetMode(TransmissionMode mode)
+        {
+            if (Mode == mode)
+                return;
+
+            Mode = mode;
+            _clutchLocked = false;
+            _clutchEngagement = 0f;
+            _shiftTimer = 0f;
+            _shiftUpRequested = false;
+            _shiftDownRequested = false;
+            EngineStalled = false;
+            EngineOmega = IdleRpm * RpmToRad;
+            Rpm = IdleRpm;
+        }
+
+        public void CycleMode()
+        {
+            SetMode((TransmissionMode)(((int)Mode + 1) % 3));
+        }
+
+        public void RequestUpshift()
+        {
+            if (Mode != TransmissionMode.Automatic)
+                _shiftUpRequested = true;
+        }
+
+        public void RequestDownshift()
+        {
+            if (Mode != TransmissionMode.Automatic)
+                _shiftDownRequested = true;
         }
 
         /// <param name="drivenWheelOmega">Vitesse angulaire moyenne des roues motrices (rad/s).</param>
@@ -161,6 +211,47 @@ namespace BeamMG.Simulation.Vehicle
             throttle = Clamp01(throttle);
             brake = Clamp01(brake);
 
+            if (EngineStalled)
+            {
+                // Redémarrage simple : débrayer + gaz.
+                if (throttle > 0.1f && ClutchPedal > 0.5f)
+                {
+                    EngineStalled = false;
+                    EngineOmega = IdleRpm * RpmToRad * 0.8f;
+                    _clutchLocked = false;
+                }
+                else
+                {
+                    // Moteur calé : on peut tout de même passer un rapport
+                    // en débrayant (par exemple pour repartir en première).
+                    if (ClutchPedal > 0.5f)
+                    {
+                        int change = ConsumeShiftRequest();
+                        int newGear = Gear + change;
+                        if (change != 0 && newGear >= 0 && newGear < _gearRatios.Length)
+                            Gear = newGear;
+                    }
+                    else
+                    {
+                        _shiftUpRequested = false;
+                        _shiftDownRequested = false;
+                    }
+
+                    EngineOmega = 0f;
+                    Rpm = 0f;
+                    EngineTorque = 0f;
+                    ClutchTorque = 0f;
+                    WheelTorque = 0f;
+                    EffectiveThrottle = 0f;
+                    Load = 0f;
+                    ClutchSlip = 0f;
+                    RevLimiterActive = false;
+                    ShiftCut = 0f;
+                    _clutchEngagement = Clamp01(1f - ClutchPedal);
+                    return;
+                }
+            }
+
             // 1. Temporisation de passage et décision de rapport.
             if (_shiftTimer > 0f)
             {
@@ -171,7 +262,33 @@ namespace BeamMG.Simulation.Vehicle
 
             if (_shiftTimer <= 0f)
             {
-                int change = ChooseShift(Rpm, throttle, brake);
+                int change = 0;
+                if (Mode == TransmissionMode.Automatic)
+                {
+                    change = ChooseShift(Rpm, throttle, brake);
+                    _shiftUpRequested = false;
+                    _shiftDownRequested = false;
+                }
+                else if (Mode == TransmissionMode.SemiAutomatic)
+                {
+                    change = ConsumeShiftRequest();
+                    if (change == 0)
+                        change = ChooseProtectionShift();
+                }
+                else
+                {
+                    // Boîte manuelle : il faut débrayer pour passer.
+                    if (ClutchPedal > 0.5f)
+                    {
+                        change = ConsumeShiftRequest();
+                    }
+                    else
+                    {
+                        _shiftUpRequested = false;
+                        _shiftDownRequested = false;
+                    }
+                }
+
                 if (change != 0)
                 {
                     int newGear = Gear + change;
@@ -184,6 +301,11 @@ namespace BeamMG.Simulation.Vehicle
                         _clutchEngagement = MathF.Min(_clutchEngagement, 0.2f);
                     }
                 }
+            }
+            else
+            {
+                _shiftUpRequested = false;
+                _shiftDownRequested = false;
             }
 
             bool shifting = _shiftTimer > 0f;
@@ -201,6 +323,10 @@ namespace BeamMG.Simulation.Vehicle
             else if (_clutchLocked && inputRpm < IdleRpm * 0.95f)
             {
                 // L'auto-embrayage débraye avant que le moteur ne cale.
+                _clutchLocked = false;
+            }
+            else if (Mode == TransmissionMode.Manual && ClutchPedal > 0.2f)
+            {
                 _clutchLocked = false;
             }
 
@@ -287,16 +413,28 @@ namespace BeamMG.Simulation.Vehicle
                 return;
             }
 
-            float targetEngagement = Clamp01((rpmNow - LaunchStartRpm) / LaunchSpanRpm);
-            float rate = 2.8f;
+            float targetEngagement;
+            float rate;
 
-            if (inputRpm > IdleRpm * 1.25f &&
-                (throttle > 0.02f || inputRpm > IdleRpm * 2f))
+            if (Mode == TransmissionMode.Manual)
             {
-                // Véhicule déjà en mouvement (fin de passage, roulage) :
-                // l'embrayage recolle vite.
-                targetEngagement = 1f;
-                rate = 14f;
+                // Pédale manuelle : 0 = embrayage collé, 1 = débrayé.
+                targetEngagement = Clamp01(1f - ClutchPedal);
+                rate = 12f;
+            }
+            else
+            {
+                targetEngagement = Clamp01((rpmNow - LaunchStartRpm) / LaunchSpanRpm);
+                rate = 2.8f;
+
+                if (inputRpm > IdleRpm * 1.25f &&
+                    (throttle > 0.02f || inputRpm > IdleRpm * 2f))
+                {
+                    // Véhicule déjà en mouvement (fin de passage, roulage) :
+                    // l'embrayage recolle vite.
+                    targetEngagement = 1f;
+                    rate = 14f;
+                }
             }
 
             _clutchEngagement = MoveTowards(_clutchEngagement, targetEngagement, dt * rate);
@@ -319,6 +457,26 @@ namespace BeamMG.Simulation.Vehicle
             {
                 clutchTorque = MathF.Sign(clutchTorque) * capacity;
                 newOmega = EngineOmega + dt / Inertia * (engineTorque - clutchTorque);
+            }
+
+            if (Mode == TransmissionMode.Manual &&
+                ClutchPedal < 0.5f &&
+                throttle < 0.05f &&
+                newOmega < IdleRpm * 0.55f * RpmToRad)
+            {
+                EngineStalled = true;
+                EngineOmega = 0f;
+                Rpm = 0f;
+                EngineTorque = 0f;
+                ClutchTorque = 0f;
+                WheelTorque = 0f;
+                EffectiveThrottle = 0f;
+                Load = 0f;
+                ClutchSlip = 0f;
+                RevLimiterActive = false;
+                ShiftCut = 0f;
+                _clutchLocked = false;
+                return;
             }
 
             newOmega = MathF.Max(newOmega, idleOmega * 0.35f);
@@ -351,6 +509,17 @@ namespace BeamMG.Simulation.Vehicle
             float window = Clamp01((IdleRpm + 250f - rpm) / 250f);
             float idleThrottle = window * _idleBaseThrottle +
                                  MathF.Max(0f, (IdleRpm - rpm) / MathF.Max(1f, IdleRpm)) * 0.35f;
+
+            // Boîte manuelle : embrayage collé à basse vitesse sans gaz ->
+            // le moteur ne maintient pas le ralenti, il freine la voiture
+            // (comportement proche d'un calage, sans état de calage dédié).
+            if (Mode == TransmissionMode.Manual &&
+                ClutchPedal < 0.5f &&
+                inputRpm < IdleRpm * 1.2f)
+            {
+                idleThrottle = 0f;
+            }
+
             return MathF.Max(throttle, Clamp01(idleThrottle));
         }
 
@@ -376,6 +545,30 @@ namespace BeamMG.Simulation.Vehicle
         {
             float gearboxHz = wheelOmega * totalRatio / (2f * MathF.PI);
             GearWhineHz = MathF.Min(4000f, gearboxHz * 14f);
+        }
+
+        private int ConsumeShiftRequest()
+        {
+            int change = 0;
+            if (_shiftUpRequested)
+                change = 1;
+            else if (_shiftDownRequested)
+                change = -1;
+
+            _shiftUpRequested = false;
+            _shiftDownRequested = false;
+            return change;
+        }
+
+        private int ChooseProtectionShift()
+        {
+            if (Gear < _gearRatios.Length - 1 && Rpm > MaxRpm - 200f)
+                return 1;
+
+            if (Gear > 0 && Rpm < IdleRpm * 1.1f)
+                return -1;
+
+            return 0;
         }
 
         private int ChooseShift(float rpm, float throttle, float brake)
