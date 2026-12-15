@@ -24,6 +24,8 @@ namespace BeamMG.Runtime.Vehicle
         public float MaxDeltaTime = 1f / 30f;
         public bool InputEnabled = true;
         public bool AutoSimulate = true;
+        public bool ShowHud = true;
+        public bool AudioEnabled = true;
         public IVehicleInputSource InputSource;
 
         [Header("Réglage visuel local")]
@@ -71,10 +73,13 @@ namespace BeamMG.Runtime.Vehicle
             RegisterStaticColliders();
             TryLoadMistralModel();
 
-            var audio = GetComponent<VehicleAudio>();
-            if (audio == null)
-                audio = gameObject.AddComponent<VehicleAudio>();
-            audio.Initialize(vehicle);
+            if (AudioEnabled)
+            {
+                var audio = GetComponent<VehicleAudio>();
+                if (audio == null)
+                    audio = gameObject.AddComponent<VehicleAudio>();
+                audio.Initialize(vehicle);
+            }
 
             UpdateVisuals();
         }
@@ -235,6 +240,13 @@ namespace BeamMG.Runtime.Vehicle
         private void ResetVehicle()
         {
             ResetToSpawn();
+        }
+
+        /// <summary>Force la mise à jour des visuels (après une collision externe).</summary>
+        public void RefreshVisuals()
+        {
+            if (Vehicle != null)
+                UpdateVisuals();
         }
 
         private void UpdateVisuals()
@@ -446,7 +458,7 @@ namespace BeamMG.Runtime.Vehicle
 
         private void OnGUI()
         {
-            if (Vehicle == null)
+            if (Vehicle == null || !ShowHud)
                 return;
 
             int grounded = 0;

@@ -18,11 +18,17 @@ namespace BeamMG.Tests.PlayMode
             yield return null;
             yield return null;
 
-            VehicleController controller = Object.FindAnyObjectByType<VehicleController>();
+            VehicleController controller = GameObject.Find("Vehicle").GetComponent<VehicleController>();
             Assert.That(controller, Is.Not.Null, "VehicleController absent de la scène");
             Assert.That(controller.Vehicle, Is.Not.Null, "véhicule non initialisé");
             Assert.That(controller.ChassisVisual, Is.Not.Null, "visuel du châssis absent");
             Assert.That(controller.WheelVisuals.Length, Is.EqualTo(4));
+
+            VehicleController parked = GameObject.Find("ParkedVehicle")?.GetComponent<VehicleController>();
+            Assert.That(parked, Is.Not.Null, "second véhicule absent");
+            Assert.That(parked.Vehicle, Is.Not.Null, "second véhicule non initialisé");
+            Assert.That(controller.GetComponent<VehicleCollisionManager>(), Is.Not.Null,
+                "gestionnaire de collisions véhicule-véhicule absent");
 
             Transform model = controller.transform.Find("MistralModelRoot/MistralModel");
             Debug.Log(model != null
@@ -60,7 +66,7 @@ namespace BeamMG.Tests.PlayMode
             yield return null;
             yield return null;
 
-            VehicleController controller = Object.FindAnyObjectByType<VehicleController>();
+            VehicleController controller = GameObject.Find("Vehicle").GetComponent<VehicleController>();
             Assert.That(controller, Is.Not.Null);
 
             var runner = controller.gameObject.AddComponent<VehicleScenarioRunner>();

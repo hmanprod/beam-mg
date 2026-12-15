@@ -313,8 +313,9 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 62/62 verts + 2 PlayMode |
+| Tests EditMode | 65/65 verts + 2 PlayMode |
 | Collisions statiques | boîtes, cylindres et maillages triangulaires (`StaticTriangleMesh`) avec friction/restitution ; nodes sans collision ignorés |
+| Véhicule-véhicule | `SoftBodyWorldCollision` : contacts node/sphère entre mondes, séparation pondérée par masse, restitution + friction ; seconde voiture garée dans `TestMap` |
 | Rupture | événement `BeamBroken`, compteurs par pas ; seuils JBeam `Strength/(Spring×L)` ; détachement de pièces (`BeamPartition` + skinner : poids par composante, triangles inter-composantes masqués) |
 | Audio | `EngineSynth` temps réel : harmoniques d'ordre moteur, bruit filtré, rupteur, coupure de passage ; grincement de pneus procédural |
 

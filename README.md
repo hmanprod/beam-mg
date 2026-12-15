@@ -32,10 +32,13 @@ friction de Coulomb et restitution. Les ruptures de beams émettent un événeme
 JBeam cassent selon `Strength / (Spring × longueur)` ; **quand un groupe de
 nodes se détache du châssis, ses vertices sont retirés du skin principal et
 les triangles de liaison masqués** (pièces détachées façon Rigs of Rods).
+Une seconde voiture est garée sur la carte ; les **collisions
+véhicule-véhicule** sont résolues node/sphère contre node/sphère
+(`SoftBodyWorldCollision`, restitution + friction).
 La simulation tourne en pas fixe 1/60 dans le contrôleur. Le HUD affiche
 **rapport, tr/min, embrayage**, ainsi que **FPS, temps de frame, temps physique
 et temps visuel**.
-62 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+65 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
 (déformation de caisse).

@@ -33,7 +33,12 @@ namespace BeamMG.Runtime.TestMap
             CreateSurfaceStrips();
             CreateProps();
 
-            VehicleController vehicle = CreateVehicle();
+            VehicleController vehicle = CreateVehicle("Vehicle", 0f, -250f, player: true);
+            VehicleController parked = CreateVehicle("ParkedVehicle", 12f, -200f, player: false);
+
+            var collisions = vehicle.gameObject.AddComponent<VehicleCollisionManager>();
+            collisions.Controllers = new[] { vehicle, parked };
+
             CreateCamera(vehicle.ChassisVisual);
         }
 
@@ -177,18 +182,21 @@ namespace BeamMG.Runtime.TestMap
             }
         }
 
-        private VehicleController CreateVehicle()
+        private VehicleController CreateVehicle(string name, float x, float z, bool player)
         {
             VehicleDefinition definition = VehicleDefinitionLoader.LoadFromStreamingAssets("BeamNG/mistral.json");
 
             // La Mistral locale est basse (centre ~0,59 m) : spawner à 2 m la
             // faisait atterrir en crabe. Le prototype garde sa hauteur d'origine.
             Vector3 spawn = definition != null
-                ? new Vector3(0f, 0.65f, -250f)
-                : new Vector3(0f, 2f, -250f);
+                ? new Vector3(x, 0.65f, z)
+                : new Vector3(x, 2f, z);
 
-            var vehicleGo = new GameObject("Vehicle");
+            var vehicleGo = new GameObject(name);
             var controller = vehicleGo.AddComponent<VehicleController>();
+            controller.InputEnabled = player;
+            controller.ShowHud = player;
+            controller.AudioEnabled = player;
 
             SoftBodyVehicle vehicle = definition != null
                 ? SoftBodyVehicle.CreateFromDefinition(definition, new Float3(spawn.x, spawn.y, spawn.z))
