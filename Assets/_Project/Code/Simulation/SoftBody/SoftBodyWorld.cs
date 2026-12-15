@@ -81,6 +81,13 @@ namespace BeamMG.Simulation.SoftBody
         /// virages restent purement élastiques : pas de voiture « en papier ».
         /// </summary>
         public float ImpactDamageMinSpeed = 4.5f;
+        /// <summary>
+        /// Vitesse verticale minimale (m/s) d'un node frappant le sol pour
+        /// autoriser des dégâts. Plus haute que pour les murs : râper le
+        /// plancher / talonner en glissant (frein à main, spin) ne doit pas
+        /// abîmer la caisse ; seul un atterrissage violent ou un tonneau compte.
+        /// </summary>
+        public float GroundImpactDamageMinSpeed = 7f;
         /// <summary>Durée (s) pendant laquelle un node marqué reste une source de dégâts.</summary>
         public float ImpactMemorySeconds = 0.12f;
         /// <summary>
@@ -1023,7 +1030,8 @@ namespace BeamMG.Simulation.SoftBody
                     float groundImpact = -_preSolveVelocity[i].Y;
                     if (groundImpact > ImpactSpeedThisStep)
                         ImpactSpeedThisStep = groundImpact;
-                    NotifyNodeImpact(i, groundImpact);
+                    if (groundImpact >= GroundImpactDamageMinSpeed)
+                        NotifyNodeImpact(i, groundImpact);
                 }
 
                 if (_wallContact[i])

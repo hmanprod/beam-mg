@@ -210,16 +210,19 @@ inverses.
   n'applique plus de force. Les pièces détachables sont des sous-ensembles de
   beams avec un seuil bas.
 - **Dégâts locaux sur contact uniquement** : chaque contact de node (mur,
-  boîte, cylindre, maillage, sol) dont la vitesse normale d'approche atteint
+  boîte, cylindre, maillage) dont la vitesse normale d'approche atteint
   `ImpactDamageMinSpeed` (4,5 m/s) marque ce node (`NotifyNodeImpact`) pour
-  0,12 s ; un contact déjà en cours ne relance pas la fenêtre (seule une
+  0,12 s ; pour le sol il faut `GroundImpactDamageMinSpeed = 7 m/s` (vertical)
+  afin que talonner ou râper le plancher en glissant ne compte pas — seul un
+  atterrissage violent ou un tonneau abîme la caisse ; un contact déjà en cours ne relance pas la fenêtre (seule une
   frappe nettement plus forte la rouvre), ce qui évite qu'un frottement
   prolongé ne ronge la voiture. Un BFS sur le graphe de beams
   (`DamagePropagationHops = 2`) limite le fluage/rupture aux beams proches des
   nodes marqués : les dégâts restent localisés au point d'impact. Sans node
   marqué, les beams restent purement élastiques. Vérifié en live : 0 beam
-  déformé/cassé sur spin 48 km/h, spin 200 km/h, slalom 144 km/h, 12 s plein
-  gaz + frein à main à 112 km/h ou accélération jusqu'à 200 km/h.
+  déformé/cassé sur frein à main prolongé (10 s) de 45 à 200 km/h (plein champ
+  et sur la ligne droite jusqu'à 100 km/h), spin 48/200 km/h, slalom 144 km/h,
+  accélération jusqu'à 200 km/h.
 - **Véhicule-véhicule** : `SoftBodyWorldCollision.Resolve` résout les contacts
   node/sphère (restitution + friction) mais les dégâts ne passent pas par la
   déformation XPBD (trop chaotique entre deux mondes) : les nodes en contact
@@ -354,7 +357,7 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 89/89 verts + 2 PlayMode |
+| Tests EditMode | 90/90 verts + 2 PlayMode |
 | Collisions statiques | boîtes, cylindres et maillages triangulaires (`StaticTriangleMesh`) avec friction/restitution ; nodes sans collision ignorés |
 | Véhicule-véhicule | `SoftBodyWorldCollision` : contacts node/sphère entre mondes, séparation pondérée par masse, restitution + friction ; seconde voiture garée dans `TestMap` |
 | Rupture | événement `BeamBroken`, compteurs par pas ; seuils JBeam `Strength/(Spring×L) × BreakStrainScale (0,2)` ; dégâts locaux sur contact uniquement (`NotifyNodeImpact`, `ImpactDamageMinSpeed = 4,5 m/s`, mémoire 0,12 s, BFS 2 sauts) ; mur : 30 km/h ~4, 50 ~8, 70 ~22, 85 ~32, 100 ~63 + 1 pièce détachée (bloc avant, 1 276 vertices) ; véhicule-véhicule : écrasement + ruptures locales une fois par session (35 km/h 0, 54 ~4, 90 ~14) ; reset `RepairAllBeams` + `ResetToRest` ; skinner : poids par composante, triangles inter-composantes masqués |

@@ -188,6 +188,52 @@ namespace BeamMG.Tests.SoftBody
         }
 
         [Test]
+        public void GroundContact_NeedsHighVerticalSpeedToDamage()
+        {
+            // Talonnage / frottement à 5 m/s : pas de dégâts (seuil sol 7 m/s).
+            var soft = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                GroundHeight = 0f,
+                Substeps = 1,
+                Iterations = 1,
+                DamagePropagationHops = 0,
+            };
+            int a = soft.AddNode(new Float3(0f, 0.04f, 0f), 1f, 0.05f);
+            int b = soft.AddNode(new Float3(1f, 0.04f, 0f), 1f, 0.05f);
+            int beam = soft.AddBeam(a, b, 1.05f, yieldStrain: 0.01f, breakStrain: 0.04f);
+            soft.NodeAt(a).Velocity = new Float3(0f, -5f, 0f);
+            soft.NodeAt(b).Velocity = new Float3(0f, -5f, 0f);
+
+            soft.Step(1f / 60f);
+
+            Assert.That(soft.BeamAt(beam).IsBroken, Is.False,
+                "un frottement/talonnage à 5 m/s ne doit pas casser la caisse");
+            Assert.That(soft.BeamAt(beam).RestLength, Is.EqualTo(1.05f).Within(1e-4f),
+                "aucun fluage sans impact assez violent");
+
+            // Atterrissage violent à 8 m/s : dégâts autorisés.
+            var hard = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                GroundHeight = 0f,
+                Substeps = 1,
+                Iterations = 1,
+                DamagePropagationHops = 0,
+            };
+            int ha = hard.AddNode(new Float3(0f, 0.04f, 0f), 1f, 0.05f);
+            int hb = hard.AddNode(new Float3(1f, 0.04f, 0f), 1f, 0.05f);
+            int hbeam = hard.AddBeam(ha, hb, 1.05f, yieldStrain: 0.01f, breakStrain: 0.04f);
+            hard.NodeAt(ha).Velocity = new Float3(0f, -8f, 0f);
+            hard.NodeAt(hb).Velocity = new Float3(0f, -8f, 0f);
+
+            hard.Step(1f / 60f);
+
+            Assert.That(hard.BeamAt(hbeam).IsBroken, Is.True,
+                "un atterrissage à 8 m/s doit autoriser la rupture");
+        }
+
+        [Test]
         public void NotifyExternalImpact_RespecteLeSeuilDeVitesse()
         {
             var world = new SoftBodyWorld

@@ -38,7 +38,8 @@ friction de Coulomb et restitution. Les ruptures de beams émettent un événeme
 `BeamBroken` (compteurs par pas) pour la destruction et l'audio. Les beams
 JBeam cassent selon `Strength / (Spring × longueur)` ; **seuls les beams
 proches d'un node réellement en contact** (mur, obstacle, sol ou autre véhicule
-à ≥ 4,5 m/s) **peuvent se déformer ou casser** : frein à main à 112 km/h,
+à ≥ 4,5 m/s, ou ≥ 7 m/s verticalement sur le sol) **peuvent se déformer ou
+casser** : frein à main prolongé de 45 à 200 km/h,
 spin à 48 ou 200 km/h, slalom à 144 km/h ou accélération jusqu'à 200 km/h ne
 déforment rien (0 beam) ; **quand une pièce perd la moitié de ses attaches,
 les dernières cèdent** et ses vertices sont retirés du skin principal,
@@ -53,7 +54,7 @@ selon la vitesse d'approche, une seule fois par session de contact) :
 La simulation tourne en pas fixe 1/60 dans le contrôleur. Le HUD affiche
 **rapport, tr/min, embrayage**, ainsi que **FPS, temps de frame, temps physique
 et temps visuel**.
-89 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+90 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
 (déformation de caisse).

@@ -234,7 +234,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 - Tests PlayMode : scène `TestMap` + scénario `VehicleScenarioRunner`
   (accélération, captures PNG, rapport JSON).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (89 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (90 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -304,10 +304,11 @@ pièces = composantes du sous-graphe de beams structurels, attaches cassables
 comptées ; à ≥ 50 % d'attaches rompues les restantes cèdent → bloc avant
 détaché à ≥ 100 km/h, 1 pièce / 1 276 vertices ; poids recalculés par
 composante, triangles inter-composantes masqués), **dégâts locaux sur contact
-uniquement** (`NotifyNodeImpact` par node, `ImpactDamageMinSpeed = 4,5 m/s`,
+uniquement** (`NotifyNodeImpact` par node, `ImpactDamageMinSpeed = 4,5 m/s`
+pour murs/obstacles et `GroundImpactDamageMinSpeed = 7 m/s` pour le sol,
 mémoire 0,12 s sans rafraîchissement, BFS `DamagePropagationHops = 2` : frein
-à main / spin 48 ou 200 km/h / slalom 144 km/h / pleine accélération = 0
-déformation ; creep plastique 0,03), **collisions véhicule-véhicule**
+à main prolongé 45–200 km/h / spin 48 ou 200 km/h / slalom 144 km/h / pleine
+accélération = 0 déformation ; creep plastique 0,03), **collisions véhicule-véhicule**
 (`SoftBodyWorldCollision` node/node, seconde voiture garée + dégâts locaux
 directs une fois par session : écrasement des beams proches, ruptures des
 plus faibles selon la vitesse d'approche — 35 km/h 0, 54 ~4, 90 ~14 par
@@ -326,7 +327,7 @@ piloté par régime/charge/embrayage/rapports + grincement, roulement par surfac
 via `SurfaceZone`, vent, crash sur impact, craquement `BeamBroken`), **caméra
 libre via la touche C** (souris orbite, défilement 2 doigts/molette zoome, curseur
 verrouillé) et **MCP Unity CLI**
-validés (89 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+validés (90 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes / 783 beams, 0–100 km/h
 en ~10 s, capture MCP 90 km/h 4/4, arrêt complet au frein, voiture bloquée par
 un poteau). Le contrôleur simule en **pas fixe 1/60**. La géométrie de la
