@@ -253,6 +253,11 @@ inverses.
 - Le raycast échantillonne le **sol + les boîtes statiques + les cylindres bas**
   (rampes, plateformes, cônes, piles de pneus), pas seulement le plan `y = 0`.
 - Le **visuel des roues** suit la suspension ; la **caisse** est skinnée sur les
+  nodes **dans le repère rigide de la caisse** (centre + Forward/Up) : les
+  déplacements de nodes sont relatifs à ce repère, donc un mouvement rigide
+  (rotation/tête-à-queue) ne déforme jamais le mesh — seules les vraies
+  déformations soft-body apparaissent (corrige la caisse « en papier » lors
+  des freins à main avec direction) ;
   nodes soft-body (mesh combiné, 4 influences par vertex).
 - **Phase 2 (implémentée, clean-room VDrift)** : amortissement **compression
   (`Bounce`) / détente (`Rebound`) séparés**, **barres anti-roulis** avant et

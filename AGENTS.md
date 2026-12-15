@@ -340,6 +340,9 @@ embrayage, limiteur**, l'état **Dégâts** (cassés / déformés / % max) et le
 **Dernier choc** (`LastDamageSource` 1 mur/obstacle, 2 sol, 3 véhicule, vitesse
 d'impact, x/z) : après broad-phase des colliders, la Mistral tient
 **~60 FPS** en éditeur (physique **~4,4 ms**, visuel **~3,4 ms**). Le skinner
+applique les déplacements de nodes dans le repère rigide courant de la caisse
+(`Center`/`Forward`/`Up` : LBS invariant en rotation, vérifié en live après un
+spin à 215° sans déformation visuelle),
 fusionne les **45 sous-objets en un seul mesh** (17 matériaux en submeshes), le
 recale verticalement sur les nodes et met en cache les déplacements de nodes.
 Le grincement de pneus n'est déclenché qu'au-delà de la zone de pic

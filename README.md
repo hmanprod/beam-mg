@@ -59,6 +59,9 @@ pour distinguer un vrai impact d'une déformation spontanée ; `R` répare.
 90 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
+dans le repère rigide de la caisse (rotation/translation exactes, seule la
+déformation soft-body déforme le mesh : plus de caisse « chiffonnée » après un
+frein à main ou un tête-à-queue) ;
 (déformation de caisse).
 MCP officiel Unity CLI connecté à OpenCode (`capture_game_view`,
 `runtime_simulate_key`, `test_run`).

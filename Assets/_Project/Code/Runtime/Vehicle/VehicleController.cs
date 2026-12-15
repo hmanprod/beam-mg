@@ -399,7 +399,7 @@ namespace BeamMG.Runtime.Vehicle
             if (UseMeshSkinning)
             {
                 _meshSkinner = _modelRoot.gameObject.AddComponent<VehicleMeshSkinner>();
-                _meshSkinner.Initialize(Vehicle.World);
+                _meshSkinner.Initialize(Vehicle.World, Vehicle);
             }
         }
 

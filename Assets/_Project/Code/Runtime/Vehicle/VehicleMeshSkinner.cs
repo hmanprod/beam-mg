@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BeamMG.Simulation;
 using BeamMG.Simulation.SoftBody;
+using BeamMG.Simulation.Vehicle;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -16,6 +17,7 @@ namespace BeamMG.Runtime.Vehicle
     public sealed class VehicleMeshSkinner : MonoBehaviour
     {
         [NonSerialized] public SoftBodyWorld World;
+        [NonSerialized] public SoftBodyVehicle Vehicle;
         public int MaxInfluences = 4;
         public int NormalUpdateEvery = 15;
         public bool IsInitialized { get; private set; }
@@ -28,16 +30,19 @@ namespace BeamMG.Runtime.Vehicle
         [SerializeField] private int _vertexCount;
 
         private Vector3[] _nodeRest;
-        private Vector3[] _nodeRestLocal;
+        private Vector3[] _nodeBodyRest;
         private Vector3[] _nodeDisplacements;
+        private Vector3 _restCenter;
+        private Quaternion _restRotation = Quaternion.identity;
         private readonly List<MeshBinding> _bindings = new List<MeshBinding>();
         private readonly BeamPartition _partition = new BeamPartition();
         private int _processedBrokenBeams = -1;
         private int _frame;
 
-        public void Initialize(SoftBodyWorld world)
+        public void Initialize(SoftBodyWorld world, SoftBodyVehicle vehicle = null)
         {
             World = world;
+            Vehicle = vehicle;
             _bindings.Clear();
             _vertexCount = 0;
             IsInitialized = false;
@@ -77,9 +82,30 @@ namespace BeamMG.Runtime.Vehicle
             var triangles = new List<List<int>>();
 
             Matrix4x4 worldToRoot = transform.worldToLocalMatrix;
-            _nodeRestLocal = new Vector3[world.NodeCount];
+
+            // Pose de référence (au repos) pour le skinning : les nodes et les
+            // vertices sont exprimés dans le repère rigide du véhicule. Ainsi
+            // une rotation/translation d'ensemble de la voiture est reproduite
+            // exactement, sans déformer le mesh.
+            if (Vehicle != null)
+            {
+                _restCenter = ToVector3(Vehicle.Center);
+                Vector3 forward = ToVector3(Vehicle.Forward);
+                Vector3 up = ToVector3(Vehicle.Up);
+                _restRotation = forward.sqrMagnitude > 1e-6f && up.sqrMagnitude > 1e-6f
+                    ? Quaternion.LookRotation(forward.normalized, up.normalized)
+                    : Quaternion.identity;
+            }
+            else
+            {
+                _restCenter = Vector3.zero;
+                _restRotation = Quaternion.identity;
+            }
+
+            Quaternion restInverse = Quaternion.Inverse(_restRotation);
+            _nodeBodyRest = new Vector3[world.NodeCount];
             for (int i = 0; i < world.NodeCount; i++)
-                _nodeRestLocal[i] = worldToRoot.MultiplyPoint3x4(_nodeRest[i]);
+                _nodeBodyRest[i] = restInverse * (_nodeRest[i] - _restCenter);
 
             for (int f = 0; f < filters.Length; f++)
             {
@@ -211,11 +237,14 @@ namespace BeamMG.Runtime.Vehicle
             for (int i = 0; i < materials.Count; i++)
                 subMeshTriangles[i] = triangles[i].ToArray();
 
+            var restBody = new Vector3[restWorld.Length];
+            for (int v = 0; v < restWorld.Length; v++)
+                restBody[v] = restInverse * (restWorld[v] - _restCenter);
+
             var binding = new MeshBinding
             {
                 Mesh = mesh,
-                WorldToLocal = worldToRoot,
-                RestLocal = localVertices,
+                RestBody = restBody,
                 Indices = indices,
                 Weights = weights,
                 Vertices = new Vector3[localVertices.Length],
@@ -359,24 +388,39 @@ namespace BeamMG.Runtime.Vehicle
                     UpdateDetachedTopology(_bindings[b], rebuildTriangles: true);
             }
 
+            // Pose rigide courante de la caisse (centre + orientation).
+            Vector3 center = _restCenter;
+            Quaternion rotation = _restRotation;
+            if (Vehicle != null)
+            {
+                center = ToVector3(Vehicle.Center);
+                Vector3 forward = ToVector3(Vehicle.Forward);
+                Vector3 up = ToVector3(Vehicle.Up);
+                if (forward.sqrMagnitude > 1e-6f && up.sqrMagnitude > 1e-6f)
+                    rotation = Quaternion.LookRotation(forward.normalized, up.normalized);
+            }
+
+            Quaternion inverseRotation = Quaternion.Inverse(rotation);
+
+            // Déplacements des nodes dans le repère de la caisse : nuls pour
+            // un mouvement rigide, uniquement la déformation soft-body reste.
             for (int n = 0; n < _nodeRest.Length; n++)
-                _nodeDisplacements[n] = Vector3.zero;
+            {
+                Vector3 bodyPosition = inverseRotation *
+                    (ToVector3(World.Nodes[n].Position) - center);
+                _nodeDisplacements[n] = bodyPosition - _nodeBodyRest[n];
+            }
+
+            Vector3 meshOrigin = transform.position;
 
             for (int b = 0; b < _bindings.Count; b++)
             {
                 MeshBinding binding = _bindings[b];
 
-                for (int n = 0; n < _nodeRest.Length; n++)
-                {
-                    Vector3 localPosition = binding.WorldToLocal.MultiplyPoint3x4(
-                        ToVector3(World.Nodes[n].Position));
-                    _nodeDisplacements[n] = localPosition - _nodeRestLocal[n];
-                }
-
                 Vector3 min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
                 Vector3 max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
 
-                for (int v = 0; v < binding.RestLocal.Length; v++)
+                for (int v = 0; v < binding.RestBody.Length; v++)
                 {
                     Vector3 displacement = Vector3.zero;
                     int[] indices = binding.Indices[v];
@@ -385,7 +429,9 @@ namespace BeamMG.Runtime.Vehicle
                     for (int k = 0; k < indices.Length; k++)
                         displacement += _nodeDisplacements[indices[k]] * weights[k];
 
-                    Vector3 local = binding.RestLocal[v] + displacement;
+                    Vector3 body = binding.RestBody[v] + displacement;
+                    Vector3 world = center + rotation * body;
+                    Vector3 local = world - meshOrigin;
                     binding.Vertices[v] = local;
 
                     min = Vector3.Min(min, local);
@@ -471,8 +517,7 @@ namespace BeamMG.Runtime.Vehicle
         private sealed class MeshBinding
         {
             public Mesh Mesh;
-            public Matrix4x4 WorldToLocal;
-            public Vector3[] RestLocal;
+            public Vector3[] RestBody;
             public int[][] Indices;
             public float[][] Weights;
             public Vector3[] Vertices;
