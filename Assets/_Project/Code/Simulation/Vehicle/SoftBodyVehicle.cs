@@ -48,12 +48,22 @@ namespace BeamMG.Simulation.Vehicle
 
         // Pneus : modèle Pacejka (Tire/PacejkaTire.cs).
         public readonly PacejkaTire Tire = new PacejkaTire();
+        /// <summary>Propriétés du sol par position (adhérence, roulement). Null = asphalte.</summary>
+        public Func<Float3, SurfaceSample> SurfaceQuery;
         public float WheelInertia = 1.2f;
         public float MaxWheelAngularVelocity = 220f;
 
         // ABS simplifié : réduit le couple de frein quand la roue se bloque.
         public float AbsStrength = 0.85f;
         public float AbsMinimumTorque = 0.12f;
+
+        /// <summary>
+        /// Échelle globale appliquée aux déformations de rupture des beams
+        /// JBeam (Strength / (Spring × L)). Calibrée sur le lab de crash pour
+        /// la Mistral : 0 beam à 20 km/h, ~5 à 35 km/h, ~9 à 50 km/h,
+        /// ~22 à 70 km/h, ~46 à 100 km/h contre un mur.
+        /// </summary>
+        public const float BreakStrainScale = 0.2f;
 
         // Contrôle de traction simplifié et plafond de vitesse de roue.
         public float TcStrength = 0.8f;
@@ -232,6 +242,8 @@ namespace BeamMG.Simulation.Vehicle
 
         public void Reset(Float3 center)
         {
+            World.RepairAllBeams();
+            World.ResetToRest();
             Float3 offset = center - Center;
             World.Translate(offset);
             World.ResetVelocities();
@@ -533,6 +545,16 @@ namespace BeamMG.Simulation.Vehicle
             wheel.WorldPosition = wheelCenter;
             wheel.ContactNormal = normal;
 
+            // Sol sous la roue : adhérence et résistance au roulement.
+            float surfaceFriction = 1f;
+            float surfaceRolling = 1f;
+            if (SurfaceQuery != null)
+            {
+                SurfaceSample sample = SurfaceQuery(wheelCenter);
+                surfaceFriction = Clamp(sample.Friction, 0.05f, 1.5f);
+                surfaceRolling = MathF.Max(0.1f, sample.RollingResistance);
+            }
+
             float bounceDamping = wheel.BounceDamping > 0f ? wheel.BounceDamping : damperC;
             float reboundDamping = wheel.ReboundDamping > 0f
                 ? wheel.ReboundDamping
@@ -591,12 +613,12 @@ namespace BeamMG.Simulation.Vehicle
                 slipRatio,
                 slipAngle,
                 wheel.Camber,
-                1f);
+                surfaceFriction);
             float longitudinalForce = tireForces.Longitudinal;
             float lateralForce = -tireForces.Lateral;
 
             float rollingResistance = Tire.RollingResistanceCoefficient(
-                MathF.Abs(longitudinalSpeed));
+                MathF.Abs(longitudinalSpeed)) * surfaceRolling;
 
             if (freeRolling && MathF.Abs(longitudinalSpeed) > 0.02f)
             {
@@ -627,7 +649,7 @@ namespace BeamMG.Simulation.Vehicle
             // Intégration semi-implicite : la raideur du pneu vue par la roue
             // est très grande devant 1/dt. Sans ce terme, une roue libre
             // oscille au lieu de suivre la route.
-            float peakFriction = Tire.PeakForce(normalForce, 1f);
+            float peakFriction = Tire.PeakForce(normalForce, surfaceFriction);
             float tireRotationalStiffness = peakFriction * radius * radius /
                 (MathF.Max(1.5f, MathF.Abs(longitudinalSpeed)) *
                  MathF.Max(0.02f, Tire.PeakSlipRatio));
@@ -784,14 +806,16 @@ namespace BeamMG.Simulation.Vehicle
 
                     // JBeam : Strength ~ force de rupture, Spring ~ raideur.
                     // On convertit en déformation de rupture approchée
-                    // Strength / (Spring * longueur) ; les beams à 1e12 sont
-                    // considérés comme incassables.
+                    // Strength / (Spring * longueur), puis on applique
+                    // l'échelle globale BreakStrainScale ; les beams à 1e12
+                    // sont considérés comme incassables.
                     float breakStrain = 10f;
                     if (beam.Strength > 0f && beam.Strength < 1e11f)
                     {
-                        breakStrain = beam.Spring > 0f
+                        float rawBreak = beam.Spring > 0f
                             ? Clamp(beam.Strength / (beam.Spring * restLength), 0.02f, 2f)
                             : 0.6f;
+                        breakStrain = MathF.Max(0.003f, rawBreak * BreakStrainScale);
                     }
 
                     float yieldStrain = MathF.Min(0.1f, breakStrain * 0.6f);

@@ -665,6 +665,45 @@ namespace BeamMG.Tests.SoftBody
         }
 
         [Test]
+        public void RepairAllBeams_RestoresBrokenBeamsAndRestLength()
+        {
+            var world = new SoftBodyWorld { Gravity = Float3.Zero };
+            int a = world.AddNode(new Float3(0f, 0f, 0f), 1f, 0.1f);
+            int b = world.AddNode(new Float3(1f, 0f, 0f), 1f, 0.1f);
+            int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.1f, breakStrain: 0.5f);
+            world.BreakBeam(beam);
+            world.Beams[beam].RestLength = 1.5f;
+
+            world.RepairAllBeams();
+
+            Assert.That(world.Beams[beam].IsBroken, Is.False);
+            Assert.That(world.Beams[beam].RestLength, Is.EqualTo(1f).Within(1e-5f));
+            Assert.That(world.BrokenBeamCount, Is.EqualTo(0));
+            Assert.That(world.BrokenBeamsThisStep, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ResetToRest_RestoresOriginalGeometry()
+        {
+            var world = new SoftBodyWorld { Gravity = Float3.Zero };
+            int a = world.AddNode(new Float3(0f, 1f, 0f), 1f, 0.1f);
+            int b = world.AddNode(new Float3(1f, 1f, 0f), 1f, 0.1f);
+            world.NodeAt(a).Position = new Float3(0.4f, 0.7f, 0.2f);
+            world.NodeAt(a).Velocity = new Float3(3f, 0f, 0f);
+
+            world.ResetToRest();
+
+            Assert.That(world.NodeAt(a).Position.X, Is.EqualTo(0f).Within(1e-5f));
+            Assert.That(world.NodeAt(a).Position.Y, Is.EqualTo(1f).Within(1e-5f));
+            Assert.That(world.NodeAt(a).Velocity.SqrMagnitude, Is.EqualTo(0f).Within(1e-8f));
+
+            world.Translate(new Float3(10f, 0f, -5f));
+            world.ResetToRest();
+            Assert.That(world.NodeAt(b).Position.X, Is.EqualTo(11f).Within(1e-5f));
+            Assert.That(world.NodeAt(b).Position.Z, Is.EqualTo(-5f).Within(1e-5f));
+        }
+
+        [Test]
         public void BreakBeam_MarksBrokenAndFiresEventOnce()
         {
             var world = new SoftBodyWorld { Gravity = Float3.Zero, Substeps = 1, Iterations = 0 };

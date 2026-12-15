@@ -234,7 +234,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 - Tests PlayMode : scène `TestMap` + scénario `VehicleScenarioRunner`
   (accélération, captures PNG, rapport JSON).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (75 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (83 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -305,14 +305,19 @@ rupture issus de `Strength/(Spring×L)` du JBeam Mistral), **collisions
 véhicule-véhicule** (`SoftBodyWorldCollision` node/node, seconde voiture
 garée), **frein à main**,
 **chaîne cinématique 3 modes** (auto / semi-auto / manuelle via `T`, moteur à
-courbe de couple, embrayage auto ou pédale `Maj`, boîte 5 rapports aux ratios
-JBeam 5M + finale 4,11, calage/redémarrage en manuelle, différentiel ouvert/LSD
-vitesse-couple-précharge, rupteur, frein moteur), **audio temps réel** (EngineSynth DSP
+courbe de couple, embrayage auto ou pédale `Maj`, boîte 5 rapports + **marche
+arrière** R 3,15 aux ratios JBeam 5M + finale 4,11, calage/redémarrage en
+manuelle, différentiel ouvert/LSD vitesse-couple-précharge, rupteur, frein
+moteur), **adhérence + roulement par surface dans la physique**
+(`SurfaceSample` : asphalte 1,0 / gravier 0,72 / terre 0,62 / humide 0,55),
+**rupture calibrée** (`BreakStrainScale = 0,2` : 20 km/h 0 beam, 35 ~5, 50 ~9,
+70 ~19, 100 ~46 contre un mur ; reset qui répare géométrie et beams),
+**audio temps réel** (EngineSynth DSP
 piloté par régime/charge/embrayage/rapports + grincement, roulement par surface
 via `SurfaceZone`, vent, crash sur impact, craquement `BeamBroken`), **caméra
 libre via la touche C** (souris orbite, défilement 2 doigts/molette zoome, curseur
 verrouillé) et **MCP Unity CLI**
-validés (75 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+validés (83 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes / 783 beams, 0–100 km/h
 en ~10 s, capture MCP 90 km/h 4/4, arrêt complet au frein, voiture bloquée par
 un poteau). Le contrôleur simule en **pas fixe 1/60**. La géométrie de la
@@ -327,11 +332,10 @@ fusionne les **45 sous-objets en un seul mesh** (17 matériaux en submeshes), le
 recale verticalement sur les nodes et met en cache les déplacements de nodes.
 Le grincement de pneus n'est déclenché qu'au-delà de la zone de pic
 (`|slipAngle| > 0.09 rad` ou patinage), pas en croisière. Aucun asset BeamNG n'est commité.
-Prochaine étape : marche arrière, réglage des seuils de rupture pour les crashs
-à 70–100 km/h, puis surfaces également
-cotées côté friction (pas seulement audio). Le détachement de pièces, les
-collisions véhicule-véhicule et l'audio événementiel (crash, beams, surfaces,
-vent) sont opérationnels et vérifiés en live.
+Prochaine étape : couple de réaction moteur sur le châssis, démarreur/afterfire,
+impacts localisés 3D, puis polish visuel (roues, HUD masquable en caméra libre,
+matériaux des bandes de surface). La marche arrière, la friction par surface et
+la rupture calibrée 70–100 km/h sont opérationnelles et vérifiées en live.
 
 ## 13. Références
 

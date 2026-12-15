@@ -94,5 +94,6 @@ namespace BeamMG.Simulation.Vehicle
         public float ShiftTime;
         public float UpShiftRpm;
         public float DownShiftRpm;
+        public float ReverseRatio;
     }
 }

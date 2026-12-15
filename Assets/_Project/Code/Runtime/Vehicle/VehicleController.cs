@@ -58,6 +58,8 @@ namespace BeamMG.Runtime.Vehicle
         {
             Vehicle = vehicle;
             SpawnPosition = spawnPosition;
+            Vehicle.SurfaceQuery = point => SurfaceZone.Sample(
+                new Vector3(point.X, point.Y, point.Z));
 
             _chassisMaterial = CreateMaterial(new Color(0.75f, 0.18f, 0.12f));
             _wheelMaterial = CreateMaterial(new Color(0.08f, 0.08f, 0.09f));
@@ -504,14 +506,14 @@ namespace BeamMG.Runtime.Vehicle
             string drivetrain;
             if (powertrain.IsShifting)
             {
-                drivetrain = $"{mode} · R{powertrain.Gear + 1} · {powertrain.Rpm:0} tr/min · PASSAGE";
+                drivetrain = $"{mode} · {powertrain.GearName} · {powertrain.Rpm:0} tr/min · PASSAGE";
             }
             else
             {
                 string clutch = powertrain.ClutchLocked
                     ? "100%"
                     : $"{powertrain.ClutchEngagement * 100f:0}%";
-                drivetrain = $"{mode} · R{powertrain.Gear + 1} · {powertrain.Rpm:0} tr/min · Embrayage {clutch}";
+                drivetrain = $"{mode} · {powertrain.GearName} · {powertrain.Rpm:0} tr/min · Embrayage {clutch}";
                 if (powertrain.RevLimiterActive)
                     drivetrain += " · LIMITEUR";
             }
@@ -538,7 +540,7 @@ namespace BeamMG.Runtime.Vehicle
             GUI.Label(new Rect(24f, 178f, 366f, 20f),
                 "C : caméra libre (souris = pivoter, 2 doigts = zoom)");
             GUI.Label(new Rect(24f, 198f, 366f, 20f),
-                "E/Q vitesses · Maj = embrayage · T = mode boîte");
+                "E/Q vitesses & marche arrière · Maj embrayage · T boîte");
         }
     }
 }

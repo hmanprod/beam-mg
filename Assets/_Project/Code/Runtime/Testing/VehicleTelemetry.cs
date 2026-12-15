@@ -64,7 +64,9 @@ namespace BeamMG.Runtime.Testing
                 WheelsGrounded = grounded,
                 WheelCompression = compression,
                 Finite = finite,
-                Gear = vehicle.Powertrain != null ? vehicle.Powertrain.Gear + 1 : 0,
+                Gear = vehicle.Powertrain != null
+                    ? (vehicle.Powertrain.IsReverse ? 0 : vehicle.Powertrain.Gear + 1)
+                    : 0,
                 Rpm = vehicle.Powertrain != null ? vehicle.Powertrain.Rpm : 0f,
                 ClutchEngagement = vehicle.Powertrain != null ? vehicle.Powertrain.ClutchEngagement : 0f,
                 ClutchSlip = vehicle.Powertrain != null ? vehicle.Powertrain.ClutchSlip : 0f,

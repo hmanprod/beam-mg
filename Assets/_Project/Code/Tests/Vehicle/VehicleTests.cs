@@ -41,6 +41,42 @@ namespace BeamMG.Tests.Vehicle
         }
 
         [Test]
+        public void Vehicle_SurfaceFrictionReducesBraking()
+        {
+            float highGrip = RemainingSpeedAfterBraking(1f);
+            float lowGrip = RemainingSpeedAfterBraking(0.3f);
+
+            Assert.That(double.IsNaN(highGrip) || double.IsNaN(lowGrip), Is.False);
+            Assert.That(lowGrip, Is.GreaterThan(highGrip + 0.5f),
+                "un sol à faible adhérence doit allonger le freinage");
+        }
+
+        private static float RemainingSpeedAfterBraking(float surfaceFriction)
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+            vehicle.Throttle = 1f;
+            for (int i = 0; i < 180; i++)
+                vehicle.Step(1f / 60f);
+
+            // Le sol n'est appliqué qu'au freinage : on isole ainsi l'effet de
+            // l'adhérence sur la distance d'arrêt.
+            vehicle.SurfaceQuery = _ => new SurfaceSample
+            {
+                Friction = surfaceFriction,
+                RollingResistance = 1f,
+            };
+            vehicle.Throttle = 0f;
+            vehicle.Brake = 1f;
+            for (int i = 0; i < 45; i++)
+                vehicle.Step(1f / 60f);
+
+            return vehicle.Speed;
+        }
+
+        [Test]
         public void Vehicle_Accelerates()
         {
             SoftBodyVehicle vehicle = CreateVehicle();

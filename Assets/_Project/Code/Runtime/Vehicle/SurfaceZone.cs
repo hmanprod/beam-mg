@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BeamMG.Simulation.Vehicle;
 using UnityEngine;
 
 namespace BeamMG.Runtime.Vehicle
@@ -24,11 +25,23 @@ namespace BeamMG.Runtime.Vehicle
 
         private void OnEnable()
         {
+            Register();
+        }
+
+        private void OnDisable()
+        {
+            Unregister();
+        }
+
+        /// <summary>Ajoute la zone à la liste active (appelé par OnEnable).</summary>
+        public void Register()
+        {
             if (!Active.Contains(this))
                 Active.Add(this);
         }
 
-        private void OnDisable()
+        /// <summary>Retire la zone de la liste active (appelé par OnDisable).</summary>
+        public void Unregister()
         {
             Active.Remove(this);
         }
@@ -50,6 +63,41 @@ namespace BeamMG.Runtime.Vehicle
             }
 
             return SurfaceType.Asphalt;
+        }
+
+        /// <summary>Adhérence relative du pneu (1 = asphalte sec).</summary>
+        public static float FrictionFor(SurfaceType surface)
+        {
+            switch (surface)
+            {
+                case SurfaceType.Gravel: return 0.72f;
+                case SurfaceType.Dirt: return 0.62f;
+                case SurfaceType.Wet: return 0.55f;
+                default: return 1f;
+            }
+        }
+
+        /// <summary>Multiplicateur de résistance au roulement.</summary>
+        public static float RollingResistanceFor(SurfaceType surface)
+        {
+            switch (surface)
+            {
+                case SurfaceType.Gravel: return 2.4f;
+                case SurfaceType.Dirt: return 2.0f;
+                case SurfaceType.Wet: return 1.25f;
+                default: return 1f;
+            }
+        }
+
+        /// <summary>Échantillon physique du sol (pour SoftBodyVehicle.SurfaceQuery).</summary>
+        public static SurfaceSample Sample(Vector3 point)
+        {
+            SurfaceType surface = Resolve(point);
+            return new SurfaceSample
+            {
+                Friction = FrictionFor(surface),
+                RollingResistance = RollingResistanceFor(surface),
+            };
         }
     }
 }

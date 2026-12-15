@@ -232,8 +232,17 @@ namespace BeamMG.Runtime.Vehicle
                 : 0f;
             float intensity = Mathf.Clamp01(
                 lateralExcess + longitudinalExcess * 0.8f + handbrakeSlip);
+            // Sur gravier/terre/humide, le pneu crisse moins (bruit de
+            // roulement plus présent à la place).
+            float screechGrip = surface == SurfaceType.Asphalt
+                ? 1f
+                : surface == SurfaceType.Wet
+                    ? 0.8f
+                    : surface == SurfaceType.Gravel
+                        ? 0.55f
+                        : 0.4f;
             float screechTarget = grounded > 0
-                ? intensity * Mathf.Clamp01(speed / 6f)
+                ? intensity * Mathf.Clamp01(speed / 6f) * screechGrip
                 : 0f;
 
             _screechVolume = Mathf.Lerp(

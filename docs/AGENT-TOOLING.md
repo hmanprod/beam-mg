@@ -76,7 +76,7 @@ ajoutée manuellement. Le serveur Unity CLI écoute en local uniquement.
 | `Runtime/Testing/VehicleCaptureService.cs` | capture RenderTexture → PNG |
 | `Runtime/Vehicle/VehicleMeshSkinner.cs` | skinning mesh combiné ↔ nodes (4 influences) |
 | `Runtime/Vehicle/VehicleAudio.cs` | moteur, grincement, surfaces, vent, crash, beams |
-| `Runtime/Vehicle/SurfaceZone.cs` | zones de surface pour le bruit de roulement |
+| `Runtime/Vehicle/SurfaceZone.cs` | zones de surface : bruit de roulement + adhérence/roulement physique (`SurfaceSample`) |
 | `Runtime/Vehicle/EngineAudioOutput.cs` | OnAudioFilterRead → EngineSynth (thread audio) |
 | `Simulation/Audio/EngineSynth.cs` | synthèse moteur temps réel C# pur, testable |
 

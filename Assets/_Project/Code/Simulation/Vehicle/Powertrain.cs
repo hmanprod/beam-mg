@@ -39,6 +39,10 @@ namespace BeamMG.Simulation.Vehicle
         public float DownShiftRpm = 2300f;
         public float LaunchStartRpm = 950f;
         public float LaunchSpanRpm = 1100f;
+        /// <summary>Rapport de marche arrière (magnitude, ex. 3.15 pour la Mistral).</summary>
+        public float ReverseRatio = 3.15f;
+        /// <summary>Vitesse angulaire roues (rad/s) max pour passer en marche arrière ou en 1re.</summary>
+        public float ReverseEngageMaxOmega = 1.5f;
 
         /// <summary>Mode de boîte : auto, semi-auto (passages manuels, embrayage auto), manuel.</summary>
         public TransmissionMode Mode = TransmissionMode.Automatic;
@@ -62,9 +66,14 @@ namespace BeamMG.Simulation.Vehicle
         private bool _revCut;
 
         // Sorties lisibles par le véhicule, le HUD et l'audio.
+        /// <summary>-1 = marche arrière, 0..GearCount-1 = rapports avant.</summary>
         public int Gear { get; private set; }
+        public bool IsReverse => Gear < 0;
+        public string GearName => IsReverse ? "R" : (Gear + 1).ToString();
         public int GearCount => _gearRatios != null ? _gearRatios.Length : 0;
-        public float GearRatio => _gearRatios != null && Gear < _gearRatios.Length ? _gearRatios[Gear] : 0f;
+        public float GearRatio => Gear < 0
+            ? -ReverseRatio
+            : (_gearRatios != null && Gear < _gearRatios.Length ? _gearRatios[Gear] : 0f);
         public float TotalRatio => GearRatio * FinalDrive;
         public float Rpm { get; private set; }
         public float EngineOmega { get; private set; }
@@ -99,6 +108,7 @@ namespace BeamMG.Simulation.Vehicle
             DownShiftRpm = 2300f;
             LaunchStartRpm = 950f;
             LaunchSpanRpm = 1100f;
+            ReverseRatio = 3.15f;
             _gearRatios = (float[])DefaultGearRatios.Clone();
             _torqueRpm = (float[])DefaultTorqueRpm.Clone();
             _torqueNm = (float[])DefaultTorqueNm.Clone();
@@ -126,6 +136,7 @@ namespace BeamMG.Simulation.Vehicle
                 if (engine.ShiftTime > 0f) ShiftTime = engine.ShiftTime;
                 if (engine.UpShiftRpm > 0f) UpShiftRpm = engine.UpShiftRpm;
                 if (engine.DownShiftRpm > 0f) DownShiftRpm = engine.DownShiftRpm;
+                if (engine.ReverseRatio > 0f) ReverseRatio = MathF.Abs(engine.ReverseRatio);
 
                 if (engine.GearRatios != null && engine.GearRatios.Length >= 2)
                 {
@@ -175,6 +186,8 @@ namespace BeamMG.Simulation.Vehicle
                 return;
 
             Mode = mode;
+            if (Gear < 0)
+                Gear = 0;
             _clutchLocked = false;
             _clutchEngagement = 0f;
             _shiftTimer = 0f;
@@ -192,14 +205,12 @@ namespace BeamMG.Simulation.Vehicle
 
         public void RequestUpshift()
         {
-            if (Mode != TransmissionMode.Automatic)
-                _shiftUpRequested = true;
+            _shiftUpRequested = true;
         }
 
         public void RequestDownshift()
         {
-            if (Mode != TransmissionMode.Automatic)
-                _shiftDownRequested = true;
+            _shiftDownRequested = true;
         }
 
         /// <param name="drivenWheelOmega">Vitesse angulaire moyenne des roues motrices (rad/s).</param>
@@ -228,7 +239,7 @@ namespace BeamMG.Simulation.Vehicle
                     {
                         int change = ConsumeShiftRequest();
                         int newGear = Gear + change;
-                        if (change != 0 && newGear >= 0 && newGear < _gearRatios.Length)
+                        if (change != 0 && newGear >= -1 && newGear < _gearRatios.Length)
                             Gear = newGear;
                     }
                     else
@@ -265,7 +276,24 @@ namespace BeamMG.Simulation.Vehicle
                 int change = 0;
                 if (Mode == TransmissionMode.Automatic)
                 {
-                    change = ChooseShift(Rpm, throttle, brake);
+                    bool nearStop = MathF.Abs(drivenWheelOmega) < ReverseEngageMaxOmega;
+                    if (Gear == 0 && _shiftDownRequested && nearStop)
+                    {
+                        // 1re -> marche arrière (voiture arrêtée).
+                        change = -1;
+                    }
+                    else if (Gear < 0)
+                    {
+                        // Marche arrière -> 1re (voiture arrêtée).
+                        if (_shiftUpRequested && nearStop)
+                            change = 1;
+                    }
+                    else
+                    {
+                        change = ChooseShift(Rpm, throttle, brake);
+                        if (Gear == 0 && change < 0)
+                            change = 0;
+                    }
                     _shiftUpRequested = false;
                     _shiftDownRequested = false;
                 }
@@ -292,7 +320,7 @@ namespace BeamMG.Simulation.Vehicle
                 if (change != 0)
                 {
                     int newGear = Gear + change;
-                    if (newGear >= 0 && newGear < _gearRatios.Length)
+                    if (newGear >= -1 && newGear < _gearRatios.Length)
                     {
                         Gear = newGear;
                         _shiftTimer = MathF.Max(0.05f, ShiftTime);
@@ -311,7 +339,9 @@ namespace BeamMG.Simulation.Vehicle
             bool shifting = _shiftTimer > 0f;
 
             // 2. Vitesse d'entrée de boîte vue depuis les roues motrices.
-            float wheelOmega = MathF.Max(0f, drivenWheelOmega);
+            // En marche arrière la roue tourne à l'envers (omega < 0) et le
+            // rapport négatif redonne une vitesse d'entrée de boîte positive.
+            float wheelOmega = drivenWheelOmega;
             float totalRatio = TotalRatio;
             float omegaInput = wheelOmega * totalRatio;
             float inputRpm = omegaInput * RadToRpm;
@@ -562,6 +592,9 @@ namespace BeamMG.Simulation.Vehicle
 
         private int ChooseProtectionShift()
         {
+            if (Gear < 0)
+                return 0;
+
             if (Gear < _gearRatios.Length - 1 && Rpm > MaxRpm - 200f)
                 return 1;
 
@@ -573,7 +606,7 @@ namespace BeamMG.Simulation.Vehicle
 
         private int ChooseShift(float rpm, float throttle, float brake)
         {
-            if (_gearRatios.Length < 2)
+            if (Gear < 0 || _gearRatios.Length < 2)
                 return 0;
 
             float upThreshold = Lerp(2800f, UpShiftRpm, throttle);

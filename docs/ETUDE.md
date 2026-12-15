@@ -233,7 +233,12 @@ inverses.
   la charge, glissement combiné par pondération + plafond de friction,
   carrossage, friction de surface, résistance au roulement `cr0 + cr2·v²`,
   pics mesurés par échantillonnage (~0,12 de slip, ~0,12 rad d'angle). Inertie
-  de roue et intégration semi-implicite ; ABS/TC simplifiés. Le modèle brush
+  de roue et intégration semi-implicite ; ABS/TC simplifiés. **Surfaces** :
+  `SoftBodyVehicle.SurfaceQuery` échantillonne `SurfaceZone` sous chaque roue
+  (`SurfaceSample` : adhérence asphalte 1,0 / gravier 0,72 / terre 0,62 /
+  humide 0,55 ; roulement ×1,0 / ×2,4 / ×2,0 / ×1,25) appliqué au pneu et à la
+  résistance au roulement (mesuré en live : 10,1 m/s sur asphalte, 9,3 gravier,
+  8,4 terre, 7,4 humide après 2,5 s plein gaz). Le modèle brush
   (`cartire3`) et la Pacejka complète avec `Mz` restent des variantes futures.
 - Conversion BeamNG → Unity : `(x, y, z) → (−x, z, −y)` (BeamNG a +X à gauche,
   Unity +X à droite).
@@ -259,14 +264,16 @@ inverses.
   0.08, friction 12, frein moteur 33), boîte 5 rapports aux **ratios réels
   JBeam 5M** (3.58, 1.94, 1.34, 0.97, 0.81) + finale **4.11** (config base_gx),
   coupure et synchronisation de régime, frein moteur, couple aux roues
-  motrices. `Simulation/Vehicle/Powertrain.cs`.
+  motrices. **Marche arrière** : rapport `Gear = -1` (ratio `-3,15` Mistral),
+  sélectionnée à l'arrêt par `Q` (ou `E` pour revenir en 1re) en auto/semi,
+  ou embrayage enfoncé en manuelle ; la vitesse roue négative × rapport négatif
+  redonne une entrée de boîte positive. `Simulation/Vehicle/Powertrain.cs`.
 - **Différentiel (phase 3, clean-room VDrift)** : ouvert par défaut (couple
   réparti également, vitesses libres) ; LSD optionnel avec précharge,
   blocage vitesse (`LsdSpeedStiffness`), blocage couple (`LsdTorqueRatio`),
   facteur décélération 1-way/2-way (`LsdDecelFactor`) et plafond
   (`LsdMaxLockTorque`). Le couple est transféré de la roue rapide vers la lente.
-- **À venir** : mode manuel (levier séquentiel, embrayage `C`), marche arrière,
-  couple de réaction moteur sur le châssis.
+- **À venir** : couple de réaction moteur sur le châssis, démarreur.
 - Freins : couple de freinage par roue, biais avant/arrière, ABS optionnel.
 
 ### 2.2.6 Aérodynamique
@@ -317,10 +324,10 @@ glisse. Il doit rester documenté comme dégradation, pas comme solution finale.
 | FPS éditeur mesuré (HUD) | 59–60 FPS, frame 16,8 ms |
 | Stabilité | 10 000 pas sans NaN |
 | Impact | déformation + rupture de beams |
-| Tests EditMode | 75/75 verts + 2 PlayMode |
+| Tests EditMode | 83/83 verts + 2 PlayMode |
 | Collisions statiques | boîtes, cylindres et maillages triangulaires (`StaticTriangleMesh`) avec friction/restitution ; nodes sans collision ignorés |
 | Véhicule-véhicule | `SoftBodyWorldCollision` : contacts node/sphère entre mondes, séparation pondérée par masse, restitution + friction ; seconde voiture garée dans `TestMap` |
-| Rupture | événement `BeamBroken`, compteurs par pas ; seuils JBeam `Strength/(Spring×L)` ; détachement de pièces (`BeamPartition` + skinner : poids par composante, triangles inter-composantes masqués) |
+| Rupture | événement `BeamBroken`, compteurs par pas ; seuils JBeam `Strength/(Spring×L) × BreakStrainScale (0,2)` ; calibré mur : 20 km/h 0 beam, 35 ~5, 50 ~9, 70 ~19, 100 ~46 ; reset `RepairAllBeams` + `ResetToRest` ; détachement de pièces (`BeamPartition` + skinner : poids par composante, triangles inter-composantes masqués) |
 | Audio | `EngineSynth` temps réel : harmoniques, bruit filtré, rupteur, passage ; grincement, roulement par surface (`SurfaceZone`), vent, crash, craquement `BeamBroken` |
 
 Code : `Assets/_Project/Code/Simulation/SoftBody/` (solveur portable),
@@ -620,8 +627,8 @@ bâtiments, trottoirs, ponts et exporte heightmap/GeoJSON. Voir
 **Implémentation** : le greybox est généré par `TestMapBootstrap` dans la scène
 `Assets/_Project/Scenes/TestMap.unity` (menu `beam-mg/Build Test Map Scene`).
 Le véhicule se conduit à la manette ou au clavier (WASD, Espace = frein à main,
-E/Q = rapports, Maj = embrayage, T = mode de boîte auto/semi/manuelle,
-C = caméra libre à la souris, R = reset), avec caméra de poursuite et HUD. Les murs, rampes et barrières sont des boîtes statiques
+E/Q = rapports et marche arrière à l'arrêt, Maj = embrayage, T = mode de boîte
+auto/semi/manuelle, C = caméra libre à la souris, R = reset/réparation), avec caméra de poursuite et HUD. Les murs, rampes et barrières sont des boîtes statiques
 (`SoftBodyBox`) ; les poteaux, piles de pneus et cônes sont des cylindres
 statiques (`SoftBodyCylinder`) que la caisse ne traverse pas. Les roues peuvent
 rouler sur les cylindres bas (cônes, pneus) via l'échantillonnage de support.

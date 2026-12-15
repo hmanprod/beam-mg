@@ -31,6 +31,7 @@ namespace BeamMG.Simulation.SoftBody
         private float[] _wallRestitution = new float[64];
         private float[] _wallPenetration = new float[64];
         private Float3[] _preSolveVelocity = new Float3[64];
+        private Float3[] _restPositions = new Float3[64];
         private int _nodeCount;
         private int _beamCount;
 
@@ -91,6 +92,25 @@ namespace BeamMG.Simulation.SoftBody
             LastBrokenBeamIndex = index;
             BeamBroken?.Invoke(index);
             return true;
+        }
+
+        /// <summary>
+        /// Répare tous les beams (longueur au repos, dégâts et compteurs
+        /// remis à zéro). Utilisé par le reset du véhicule.
+        /// </summary>
+        public void RepairAllBeams()
+        {
+            for (int i = 0; i < _beamCount; i++)
+            {
+                ref SoftBodyBeam beam = ref _beams[i];
+                beam.IsBroken = false;
+                beam.RestLength = beam.InitialRestLength;
+                _maxStrain[i] = 0f;
+            }
+
+            BrokenBeamCount = 0;
+            BrokenBeamsThisStep = 0;
+            LastBrokenBeamIndex = -1;
         }
 
         public int AddStaticBox(
@@ -313,6 +333,7 @@ namespace BeamMG.Simulation.SoftBody
                 Collision = collision,
             };
             _grounded[_nodeCount] = false;
+            _restPositions[_nodeCount] = position;
             return _nodeCount++;
         }
 
@@ -360,7 +381,25 @@ namespace BeamMG.Simulation.SoftBody
                 ref SoftBodyNode node = ref _nodes[i];
                 node.Position += offset;
                 node.PreviousPosition += offset;
+                _restPositions[i] += offset;
             }
+        }
+
+        /// <summary>
+        /// Remet les nodes dans leur géométrie d'origine (positions au repos,
+        /// vitesses nulles). Utilisé par le reset/réparation du véhicule.
+        /// </summary>
+        public void ResetToRest()
+        {
+            for (int i = 0; i < _nodeCount; i++)
+            {
+                ref SoftBodyNode node = ref _nodes[i];
+                node.Position = _restPositions[i];
+                node.PreviousPosition = _restPositions[i];
+                node.Velocity = Float3.Zero;
+            }
+
+            ClearForces();
         }
 
         public void Step(float deltaTime)
@@ -1023,6 +1062,7 @@ namespace BeamMG.Simulation.SoftBody
             Array.Resize(ref _wallRestitution, size);
             Array.Resize(ref _wallPenetration, size);
             Array.Resize(ref _preSolveVelocity, size);
+            Array.Resize(ref _restPositions, size);
         }
 
         private void EnsureBeamCapacity(int required)

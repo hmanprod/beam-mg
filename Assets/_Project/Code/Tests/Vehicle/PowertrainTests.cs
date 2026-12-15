@@ -252,6 +252,106 @@ namespace BeamMG.Tests.Vehicle
         }
 
         [Test]
+        public void Powertrain_AutomaticSelectsReverseAtStandstillAndDrivesBackward()
+        {
+            var powertrain = new Powertrain();
+            float wheelOmega = 0f;
+            for (int i = 0; i < 30; i++)
+                powertrain.Update(Dt, 0f, 0f, wheelOmega);
+
+            powertrain.RequestDownshift();
+            powertrain.Update(Dt, 0f, 0f, wheelOmega);
+
+            Assert.That(powertrain.Gear, Is.EqualTo(-1));
+            Assert.That(powertrain.IsReverse, Is.True);
+            Assert.That(powertrain.GearName, Is.EqualTo("R"));
+            Assert.That(powertrain.GearRatio, Is.LessThan(0f));
+            Assert.That(powertrain.IsShifting, Is.True);
+
+            for (int i = 0; i < 24; i++)
+                powertrain.Update(Dt, 1f, 0f, wheelOmega);
+            for (int i = 0; i < 120; i++)
+            {
+                powertrain.Update(Dt, 1f, 0f, wheelOmega);
+                wheelOmega += powertrain.WheelTorque / WheelAxleInertia * Dt;
+            }
+
+            Assert.That(wheelOmega, Is.LessThan(-1f), "la voiture ne recule pas");
+            Assert.That(powertrain.Gear, Is.EqualTo(-1));
+            Assert.That(powertrain.Rpm, Is.GreaterThan(powertrain.IdleRpm * 0.8f));
+
+            // Retour en 1re une fois arrêté.
+            wheelOmega = 0f;
+            powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            powertrain.RequestUpshift();
+            powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            Assert.That(powertrain.Gear, Is.EqualTo(0));
+            Assert.That(powertrain.IsReverse, Is.False);
+        }
+
+        [Test]
+        public void Powertrain_AutomaticIgnoresReverseRequestWhileMoving()
+        {
+            var powertrain = new Powertrain();
+            float wheelOmega = 0f;
+            for (int i = 0; i < 90; i++)
+            {
+                powertrain.Update(Dt, 1f, 0f, wheelOmega);
+                wheelOmega += powertrain.WheelTorque / WheelAxleInertia * Dt;
+            }
+
+            powertrain.RequestDownshift();
+            powertrain.Update(Dt, 1f, 0f, wheelOmega);
+
+            Assert.That(powertrain.IsReverse, Is.False,
+                "la marche arrière ne doit pas s'enclencher en roulant");
+        }
+
+        [Test]
+        public void Powertrain_ManualReverseRequiresClutchAndDrivesBackward()
+        {
+            var powertrain = new Powertrain();
+            powertrain.SetMode(TransmissionMode.Manual);
+            powertrain.Reset();
+            float wheelOmega = 0f;
+
+            for (int i = 0; i < 120; i++)
+                powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            Assert.That(powertrain.EngineStalled, Is.True);
+
+            powertrain.RequestDownshift();
+            powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            Assert.That(powertrain.Gear, Is.EqualTo(0),
+                "sans embrayage, la marche arrière doit être refusée");
+
+            powertrain.ClutchPedal = 1f;
+            powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            powertrain.RequestDownshift();
+            powertrain.Update(Dt, 0f, 0f, wheelOmega);
+            Assert.That(powertrain.Gear, Is.EqualTo(-1));
+
+            // Redémarrage embrayage + gaz, puis relâcher l'embrayage.
+            powertrain.Update(Dt, 1f, 0f, wheelOmega);
+            Assert.That(powertrain.EngineStalled, Is.False);
+            for (int i = 0; i < 20; i++)
+            {
+                powertrain.Update(Dt, 1f, 0f, wheelOmega);
+                wheelOmega += powertrain.WheelTorque / WheelAxleInertia * Dt;
+            }
+
+            powertrain.ClutchPedal = 0f;
+            for (int i = 0; i < 90; i++)
+            {
+                powertrain.Update(Dt, 1f, 0f, wheelOmega);
+                wheelOmega += powertrain.WheelTorque / WheelAxleInertia * Dt;
+            }
+
+            Assert.That(wheelOmega, Is.LessThan(-1f), "la marche arrière manuelle ne recule pas");
+            Assert.That(powertrain.IsReverse, Is.True);
+            Assert.That(powertrain.EngineStalled, Is.False);
+        }
+
+        [Test]
         public void Powertrain_ResetRestoresIdleAndFirstGear()
         {
             var powertrain = new Powertrain();

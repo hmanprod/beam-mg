@@ -11,19 +11,22 @@ Input System 6.7) avec solveur soft-body XPBD : 200 nodes / 1 312 beams à
 **1,76 ms/frame** (Burst). Véhicule prototype (75 nodes, 4 suspensions raycast)
 qui roule, accélère, freine et tourne. Intégration locale de la Mistral
 (148 nodes, 783 beams, traction avant, modèle OBJ) : **boîte automatique
-5 rapports** (ratios JBeam 5M 3,58–0,81 + finale 4,11) avec trois modes
-**automatique / semi-automatique / manuelle** (passages `E/Q`, embrayage `Maj`,
-mode `T`), moteur à courbe de couple JBeam, différentiel ouvert ou **LSD** (vitesse /
-couple / précharge), 0–100 km/h en ~10 s, arrêt complet au frein. Modèle pneu **Pacejka compact** (forces
-pures + glissement combiné + sensibilité à la charge + carrossage + résistance
-au roulement), ABS et contrôle de traction simplifiés. Suspension à
+5 rapports + marche arrière** (ratios JBeam 5M 3,58–0,81, R 3,15 + finale
+4,11) avec trois modes **automatique / semi-automatique / manuelle** (passages
+`E/Q`, marche arrière `Q`/`E` à l'arrêt, embrayage `Maj`, mode `T`), moteur à
+courbe de couple JBeam, différentiel ouvert ou **LSD** (vitesse / couple /
+précharge), 0–100 km/h en ~10 s, arrêt complet au frein. Modèle pneu **Pacejka
+compact** (forces pures + glissement combiné + sensibilité à la charge +
+carrossage + **adhérence et roulement par surface** : asphalte 1,0 / gravier
+0,72 / terre 0,62 / humide 0,55), ABS et contrôle de traction simplifiés. Suspension à
 **amortissement compression/détente séparé, barre anti-roulis, carrossage/toe,
 Ackermann et répartition de freinage**.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, **Espace = frein
 à main**, **C = caméra libre autour de la voiture** (souris pour pivoter,
 défilement à deux doigts / molette pour zoomer, C à nouveau pour revenir),
-R = reset. Boîte : **T = Auto / Semi / Manu**, **E/Q = monter/descendre** un
-rapport, **Maj = embrayage** (en manuelle : calage possible, redémarrage
+R = reset (répare aussi la voiture). Boîte : **T = Auto / Semi / Manu**,
+**E/Q = monter/descendre** un rapport (et **Q/E à l'arrêt = marche arrière /
+1re**), **Maj = embrayage** (en manuelle : calage possible, redémarrage
 embrayage + gaz). Audio : **synthèse temps réel du moteur** (fréquence de tir, charge,
 rupteur, passages de rapport, embrayage) + grincement de pneus procédural,
 **bruit de roulement par surface** (asphalte / gravier / terre / humide),
@@ -42,7 +45,7 @@ véhicule-véhicule** sont résolues node/sphère contre node/sphère
 La simulation tourne en pas fixe 1/60 dans le contrôleur. Le HUD affiche
 **rapport, tr/min, embrayage**, ainsi que **FPS, temps de frame, temps physique
 et temps visuel**.
-75 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+83 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
 (déformation de caisse).
