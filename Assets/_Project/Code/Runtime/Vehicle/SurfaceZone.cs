@@ -13,8 +13,12 @@ namespace BeamMG.Runtime.Vehicle
     }
 
     /// <summary>
-    /// Zone de surface (boîte XZ) utilisée pour le bruit de roulement et,
-    /// plus tard, la friction. Les zones sont déclarées par le terrain d'essai.
+    /// Zone de surface (boîte XZ orientée par le yaw du transform) utilisée pour
+    /// le bruit de roulement et la physique (adhérence / résistance au roulement).
+    /// Le test se fait en repère local : Size.x = largeur (axe X local),
+    /// Size.z = longueur (axe Z local, avant). Une zone sans rotation (yaw = 0)
+    /// se comporte exactement comme l'ancien test AABB. Les zones sont déclarées
+    /// par le terrain d'essai ; la première qui contient le point gagne.
     /// </summary>
     public sealed class SurfaceZone : MonoBehaviour
     {
@@ -49,8 +53,15 @@ namespace BeamMG.Runtime.Vehicle
         public bool Contains(Vector3 point)
         {
             Vector3 delta = point - transform.position;
-            return Mathf.Abs(delta.x) <= Mathf.Abs(Size.x) * 0.5f &&
-                   Mathf.Abs(delta.z) <= Mathf.Abs(Size.z) * 0.5f;
+            // Repère local : rotation Y inverse (yaw). La hauteur est ignorée
+            // (zone 2D au sol), comme avant. Pour yaw = 0 : localX = dx, localZ = dz.
+            float yaw = transform.eulerAngles.y * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(yaw);
+            float sin = Mathf.Sin(yaw);
+            float localX = delta.x * cos - delta.z * sin;
+            float localZ = delta.x * sin + delta.z * cos;
+            return Mathf.Abs(localX) <= Mathf.Abs(Size.x) * 0.5f &&
+                   Mathf.Abs(localZ) <= Mathf.Abs(Size.z) * 0.5f;
         }
 
         public static SurfaceType Resolve(Vector3 point)

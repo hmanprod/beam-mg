@@ -137,3 +137,7 @@ TestResults/
 
 /Assets/Resources/BeamNG.meta
 /Assets/StreamingAssets/BeamNG.meta
+
+# Outils de conversion Python
+__pycache__/
+*.pyc

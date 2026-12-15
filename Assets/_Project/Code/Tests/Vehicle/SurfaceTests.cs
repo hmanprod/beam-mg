@@ -51,5 +51,41 @@ namespace BeamMG.Tests.Vehicle
                 Object.DestroyImmediate(go);
             }
         }
+
+        [Test]
+        public void SurfaceZone_ResolvesRotatedZoneInLocalFrame()
+        {
+            var go = new GameObject("TestRotatedWetZone");
+            var zone = go.AddComponent<SurfaceZone>();
+            zone.Surface = SurfaceType.Wet;
+            // 10 m de large (axe X local) × 40 m de long (axe Z local).
+            zone.Size = new Vector3(10f, 1f, 40f);
+            go.transform.position = new Vector3(100f, 0f, 0f);
+            // Rotation 90° : l'axe long de la zone suit +X monde.
+            go.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            zone.Register();
+
+            try
+            {
+                // Dans la zone : le long du ruban tourné (+X / -X) et de travers.
+                Assert.That(SurfaceZone.Resolve(new Vector3(115f, 0f, 4f)),
+                    Is.EqualTo(SurfaceType.Wet));
+                Assert.That(SurfaceZone.Resolve(new Vector3(85f, 0f, 4f)),
+                    Is.EqualTo(SurfaceType.Wet));
+                // L'ancien test AABB (non tourné) aurait répondu Wet ici
+                // (|dx| = 3 <= 5, |dz| = 10 <= 20) ; en repère local le point
+                // est hors de la zone tournée.
+                Assert.That(SurfaceZone.Resolve(new Vector3(103f, 0f, 10f)),
+                    Is.EqualTo(SurfaceType.Asphalt));
+                // Au-delà de l'extrémité du ruban tourné (|dx| = 25 > 5).
+                Assert.That(SurfaceZone.Resolve(new Vector3(125f, 0f, 2f)),
+                    Is.EqualTo(SurfaceType.Asphalt));
+            }
+            finally
+            {
+                zone.Unregister();
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

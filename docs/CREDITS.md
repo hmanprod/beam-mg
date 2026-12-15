@@ -13,6 +13,15 @@ dans `AGENTS.md` §8.
 L'attribution OSM doit être visible dans le jeu (écran de crédits et/ou mention
 sur la carte).
 
+## Tracés de circuit (données dérivées)
+
+| Tracé | Source | Licence | Usage dans beam-mg |
+|---|---|---|---|
+| Palmela (`palmela.xml`) | dépôt [`JosePedroDias/torcs-track-editor`](https://github.com/JosePedroDias/torcs-track-editor), format TORCS — auteur du fichier non renseigné (« todo author ») | **Aucune licence explicite** dans le dépôt source | Converti en centre-ligne redessinée (échelle ×2, coordonnées recalculées) pour la map `Surface Circuit` (`Assets/_Project/Data/SurfaceCircuit/palmela-derived.json`). Le XML source **n'est pas versionné** (`Reference/torcs-track-editor/`, lab local, ADR 0005). Crédit : TORCS / torcs-track-editor. À clarifier avant toute diffusion publique. |
+
+Aucun autre asset de tracé n'est intégré : les autres maps sont des greybox
+maison (primitives et matériaux internes, aucun asset externe).
+
 ## Assets commerciaux
 
 | Asset | Auteur / vendeur | Licence | Facture |
