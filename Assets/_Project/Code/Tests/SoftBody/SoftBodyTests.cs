@@ -287,6 +287,10 @@ namespace BeamMG.Tests.SoftBody
                 "un beam éloigné de l'impact ne doit pas casser");
             Assert.That(world.BeamAt(far).RestLength, Is.EqualTo(1f).Within(1e-5f),
                 "aucun fluage hors de la zone d'impact");
+            Assert.That(world.LastDamageSource, Is.EqualTo(1),
+                "la source du dernier dégât doit être reportée pour le HUD");
+            Assert.That(world.LastDamageImpactSpeed, Is.EqualTo(5f).Within(0.01f));
+            Assert.That(world.DamageEventCount, Is.GreaterThan(0));
         }
 
         [Test]

@@ -34,6 +34,7 @@ namespace BeamMG.Simulation.SoftBody
         private Float3[] _restPositions = new Float3[64];
         private float[] _nodeImpactSpeed = new float[64];
         private float[] _nodeImpactTimer = new float[64];
+        private byte[] _nodeImpactSource = new byte[64];
         private bool[] _damageZone = new bool[64];
         private int[] _bfsDistance = new int[64];
         private int[] _bfsQueue = new int[64];
@@ -137,6 +138,15 @@ namespace BeamMG.Simulation.SoftBody
         /// <summary>Plus grande déformation de beam mesurée pendant le dernier Step.</summary>
         public float MaxStrainThisStep { get; private set; }
 
+        /// <summary>Origine du dernier dégât : 0 aucun, 1 mur/obstacle, 2 sol, 3 véhicule.</summary>
+        public int LastDamageSource { get; private set; }
+        /// <summary>Vitesse d'impact (m/s) associée au dernier dégât.</summary>
+        public float LastDamageImpactSpeed { get; private set; }
+        public float LastDamageX { get; private set; }
+        public float LastDamageZ { get; private set; }
+        /// <summary>Compteur d'événements de dégâts (pour l'affichage HUD).</summary>
+        public int DamageEventCount { get; private set; }
+
         /// <summary>Déclenché avec l'index du beam qui vient de casser.</summary>
         public event Action<int> BeamBroken;
 
@@ -162,6 +172,12 @@ namespace BeamMG.Simulation.SoftBody
         /// </summary>
         public void NotifyNodeImpact(int nodeIndex, float normalSpeed)
         {
+            NotifyNodeImpact(nodeIndex, normalSpeed, 1);
+        }
+
+        /// <param name="source">1 = mur/obstacle, 2 = sol, 3 = véhicule.</param>
+        public void NotifyNodeImpact(int nodeIndex, float normalSpeed, byte source)
+        {
             if (nodeIndex < 0 || nodeIndex >= _nodeCount)
                 return;
             if (normalSpeed < ImpactDamageMinSpeed)
@@ -177,6 +193,7 @@ namespace BeamMG.Simulation.SoftBody
 
             _nodeImpactSpeed[nodeIndex] = normalSpeed;
             _nodeImpactTimer[nodeIndex] = ImpactMemorySeconds;
+            _nodeImpactSource[nodeIndex] = source;
         }
 
         /// <summary>
@@ -228,7 +245,13 @@ namespace BeamMG.Simulation.SoftBody
             LastBrokenBeamIndex = -1;
             Array.Clear(_nodeImpactSpeed, 0, _nodeCount);
             Array.Clear(_nodeImpactTimer, 0, _nodeCount);
+            Array.Clear(_nodeImpactSource, 0, _nodeCount);
             Array.Clear(_damageZone, 0, _nodeCount);
+            LastDamageSource = 0;
+            LastDamageImpactSpeed = 0f;
+            LastDamageX = 0f;
+            LastDamageZ = 0f;
+            DamageEventCount = 0;
         }
 
         public int AddStaticBox(
@@ -521,7 +544,13 @@ namespace BeamMG.Simulation.SoftBody
             ImpactSpeedThisStep = 0f;
             Array.Clear(_nodeImpactSpeed, 0, _nodeCount);
             Array.Clear(_nodeImpactTimer, 0, _nodeCount);
+            Array.Clear(_nodeImpactSource, 0, _nodeCount);
             Array.Clear(_damageZone, 0, _nodeCount);
+            LastDamageSource = 0;
+            LastDamageImpactSpeed = 0f;
+            LastDamageX = 0f;
+            LastDamageZ = 0f;
+            DamageEventCount = 0;
             Array.Clear(_vehiclePendingActive, 0, _nodeCount);
             Array.Clear(_vehiclePendingImpact, 0, _nodeCount);
             _vehicleSessionIdle = 0f;
@@ -547,6 +576,7 @@ namespace BeamMG.Simulation.SoftBody
                 {
                     _nodeImpactTimer[i] = 0f;
                     _nodeImpactSpeed[i] = 0f;
+                    _nodeImpactSource[i] = 0;
                 }
             }
 
@@ -1031,7 +1061,7 @@ namespace BeamMG.Simulation.SoftBody
                     if (groundImpact > ImpactSpeedThisStep)
                         ImpactSpeedThisStep = groundImpact;
                     if (groundImpact >= GroundImpactDamageMinSpeed)
-                        NotifyNodeImpact(i, groundImpact);
+                        NotifyNodeImpact(i, groundImpact, 2);
                 }
 
                 if (_wallContact[i])
@@ -1046,7 +1076,7 @@ namespace BeamMG.Simulation.SoftBody
                         float wallImpact = -preNormal;
                         if (wallImpact > ImpactSpeedThisStep)
                             ImpactSpeedThisStep = wallImpact;
-                        NotifyNodeImpact(i, wallImpact);
+                        NotifyNodeImpact(i, wallImpact, 1);
 
                         // Rebond sur la vitesse normale d'avant résolution
                         // (la projection de position, elle, annule la vitesse).
@@ -1238,6 +1268,7 @@ namespace BeamMG.Simulation.SoftBody
 
             float speedFactor = ClampValue((vMax - VehicleDamageMinSpeed) / 18f, 0f, 1.6f);
             float baseDent = MathF.Max(0f, VehicleImpactDentMax) * speedFactor;
+            bool damaged = false;
 
             // Écrasement local : les beams proches du contact se raccourcissent
             // progressivement (effet de tôle froissée, y compris sur les côtés
@@ -1260,6 +1291,7 @@ namespace BeamMG.Simulation.SoftBody
                     if (amount > 0.12f)
                         amount = 0.12f;
                     beam.RestLength = MathF.Max(1e-4f, beam.RestLength * (1f - amount));
+                    damaged = true;
                 }
             }
 
@@ -1295,8 +1327,25 @@ namespace BeamMG.Simulation.SoftBody
 
                     if (best < 0)
                         break;
-                    BreakBeam(best);
+                    if (BreakBeam(best))
+                        damaged = true;
                 }
+            }
+
+            if (damaged)
+            {
+                for (int i = 0; i < _nodeCount; i++)
+                {
+                    if (!_vehiclePendingActive[i])
+                        continue;
+                    LastDamageX = _nodes[i].Position.X;
+                    LastDamageZ = _nodes[i].Position.Z;
+                    break;
+                }
+
+                LastDamageSource = 3;
+                LastDamageImpactSpeed = vMax;
+                DamageEventCount++;
             }
         }
 
@@ -1322,6 +1371,7 @@ namespace BeamMG.Simulation.SoftBody
             // casser. Un frein à main, un spin ou une accélération à haute
             // vitesse n'ont pas de node marqué : la caisse reste élastique.
             UpdateDamageZone();
+            bool damaged = false;
 
             for (int i = 0; i < _beamCount; i++)
             {
@@ -1337,6 +1387,7 @@ namespace BeamMG.Simulation.SoftBody
                 if (beam.BreakStrain > 0f && maxStrain >= beam.BreakStrain)
                 {
                     BreakBeam(i);
+                    damaged = true;
                     continue;
                 }
 
@@ -1346,10 +1397,38 @@ namespace BeamMG.Simulation.SoftBody
                 Float3 delta = _nodes[beam.NodeB].Position - _nodes[beam.NodeA].Position;
                 beam.RestLength += (delta.Magnitude - beam.RestLength) * creep;
                 beam.RestLength = Math.Max(1e-4f, beam.RestLength);
+                damaged = true;
             }
+
+            if (damaged)
+                RecordDamageFromMarkedNodes();
 
             if (ProgressiveDetachment)
                 TryDetachParts();
+        }
+
+        private void RecordDamageFromMarkedNodes()
+        {
+            float best = 0f;
+            int bestNode = -1;
+            for (int i = 0; i < _nodeCount; i++)
+            {
+                if (_nodeImpactTimer[i] > 0f && _nodeImpactSpeed[i] > best)
+                {
+                    best = _nodeImpactSpeed[i];
+                    bestNode = i;
+                }
+            }
+
+            if (bestNode < 0)
+                return;
+
+            byte source = _nodeImpactSource[bestNode];
+            LastDamageSource = source == 0 ? 1 : source;
+            LastDamageImpactSpeed = best;
+            LastDamageX = _nodes[bestNode].Position.X;
+            LastDamageZ = _nodes[bestNode].Position.Z;
+            DamageEventCount++;
         }
 
         /// <summary>
@@ -1677,6 +1756,7 @@ namespace BeamMG.Simulation.SoftBody
             Array.Resize(ref _restPositions, size);
             Array.Resize(ref _nodeImpactSpeed, size);
             Array.Resize(ref _nodeImpactTimer, size);
+            Array.Resize(ref _nodeImpactSource, size);
             Array.Resize(ref _damageZone, size);
             Array.Resize(ref _bfsDistance, size);
             Array.Resize(ref _bfsQueue, size);

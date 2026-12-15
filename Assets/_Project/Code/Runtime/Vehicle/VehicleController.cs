@@ -519,7 +519,41 @@ namespace BeamMG.Runtime.Vehicle
                     drivetrain += " · LIMITEUR";
             }
 
-            GUI.Box(new Rect(12f, 12f, 390f, 218f), "beam-mg — prototype");
+            int broken = Vehicle.World.BrokenBeamCount;
+            int deformed = 0;
+            float maxRel = 0f;
+            for (int i = 0; i < Vehicle.World.BeamCount; i++)
+            {
+                SoftBodyBeam beam = Vehicle.World.Beams[i];
+                if (beam.InitialRestLength <= 1e-4f)
+                    continue;
+                float rel = Mathf.Abs(beam.RestLength - beam.InitialRestLength) /
+                            beam.InitialRestLength;
+                if (rel > 5e-4f)
+                {
+                    deformed++;
+                    if (rel > maxRel)
+                        maxRel = rel;
+                }
+            }
+
+            string damageText = broken == 0 && deformed == 0
+                ? "Dégâts : aucun"
+                : $"Dégâts : {broken} cassé(s) · {deformed} déformé(s) ({maxRel * 100f:0.0}%)";
+
+            string impactText = "Dernier choc : aucun";
+            if (Vehicle.World.LastDamageSource != 0)
+            {
+                string source = Vehicle.World.LastDamageSource == 2
+                    ? "sol"
+                    : Vehicle.World.LastDamageSource == 3
+                        ? "véhicule"
+                        : "mur/obstacle";
+                impactText = $"Dernier choc : {source} {Vehicle.World.LastDamageImpactSpeed * 3.6f:0} km/h" +
+                             $" · x {Vehicle.World.LastDamageX:0.0}, z {Vehicle.World.LastDamageZ:0.0}";
+            }
+
+            GUI.Box(new Rect(12f, 12f, 390f, 262f), "beam-mg — prototype");
             GUI.Label(new Rect(24f, 38f, 366f, 20f), $"Vitesse : {speedKmh:0} km/h");
             GUI.Label(new Rect(24f, 58f, 366f, 20f), drivetrain);
             GUI.Label(new Rect(24f, 78f, 366f, 20f), $"Roues au sol : {grounded}/4");
@@ -537,11 +571,18 @@ namespace BeamMG.Runtime.Vehicle
 
             GUI.Label(new Rect(24f, 138f, 366f, 20f), _profilingText);
             GUI.Label(new Rect(24f, 158f, 366f, 20f),
-                "WASD / manette · Espace = frein à main · R = reset");
+                "WASD / manette · Espace = frein à main · R = réparer/reset");
             GUI.Label(new Rect(24f, 178f, 366f, 20f),
                 "C : caméra libre (souris = pivoter, 2 doigts = zoom)");
             GUI.Label(new Rect(24f, 198f, 366f, 20f),
                 "E/Q vitesses & marche arrière · Maj embrayage · T boîte");
+
+            GUI.color = broken == 0 && deformed == 0
+                ? new Color(0.8f, 1f, 0.8f)
+                : new Color(1f, 0.55f, 0.4f);
+            GUI.Label(new Rect(24f, 218f, 366f, 20f), damageText);
+            GUI.Label(new Rect(24f, 238f, 366f, 20f), impactText);
+            GUI.color = previousColor;
         }
     }
 }

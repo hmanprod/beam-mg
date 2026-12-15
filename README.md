@@ -52,8 +52,10 @@ directs** (écrasement des beams autour du contact + rupture des plus faibles
 selon la vitesse d'approche, une seule fois par session de contact) :
 35 km/h → 0 beam cassé, 54 km/h → ~4 par voiture, 90 km/h → ~14.
 La simulation tourne en pas fixe 1/60 dans le contrôleur. Le HUD affiche
-**rapport, tr/min, embrayage**, ainsi que **FPS, temps de frame, temps physique
-et temps visuel**.
+**rapport, tr/min, embrayage**, **FPS, temps de frame, temps physique et temps
+visuel**, ainsi que l'état des **dégâts** (beams cassés / déformés, %) et le
+**dernier choc** (origine mur/obstacle, sol ou véhicule, vitesse, position x/z)
+pour distinguer un vrai impact d'une déformation spontanée ; `R` répare.
 90 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes

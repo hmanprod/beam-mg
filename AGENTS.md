@@ -336,7 +336,9 @@ Mistral est centrée sur le centre du châssis au chargement (plus de chute de
 `collision`/`friction` des nodes JBeam sont importés (136 nodes
 collisionnables sur 148).
 Le HUD mesure **FPS / frame / physique / visuel** et affiche **rapport, tr/min,
-embrayage, limiteur** : après broad-phase des colliders, la Mistral tient
+embrayage, limiteur**, l'état **Dégâts** (cassés / déformés / % max) et le
+**Dernier choc** (`LastDamageSource` 1 mur/obstacle, 2 sol, 3 véhicule, vitesse
+d'impact, x/z) : après broad-phase des colliders, la Mistral tient
 **~60 FPS** en éditeur (physique **~4,4 ms**, visuel **~3,4 ms**). Le skinner
 fusionne les **45 sous-objets en un seul mesh** (17 matériaux en submeshes), le
 recale verticalement sur les nodes et met en cache les déplacements de nodes.
