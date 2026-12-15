@@ -19,6 +19,14 @@ namespace BeamMG.Simulation.Vehicle
         public Float3 Right = new Float3(1f, 0f, 0f);
         public Float3 Up = new Float3(0f, 1f, 0f);
 
+        /// <summary>
+        /// Moyenne des coordonnées nodes dans le repère source (JSON/JBeam).
+        /// Les nodes sont recentrés sur le centre du véhicule en soustrayant
+        /// cette moyenne ; le mesh visuel doit subir la même translation
+        /// horizontale pour que passages de roue et roues coïncident.
+        /// </summary>
+        public Float3 NodeSourceMean;
+
         public float Throttle;
         public float Brake;
         public float Steering;
@@ -893,6 +901,7 @@ namespace BeamMG.Simulation.Vehicle
             world.Iterations = 6;
 
             var vehicle = new SoftBodyVehicle(world, wheels, definition.Engine);
+            vehicle.NodeSourceMean = new Float3(meanX, meanY, meanZ);
             if (definition.AntiRollFront > 0f)
                 vehicle.AntiRollFront = definition.AntiRollFront;
             if (definition.AntiRollRear > 0f)

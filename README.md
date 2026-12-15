@@ -67,7 +67,9 @@ métallique, centrés sur leur **node d'ancrage** (elles suivent la déformation
 du passage de roue en cas de choc). Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
 dans le repère rigide de la caisse (rotation/translation exactes, seule la
 déformation soft-body déforme le mesh : plus de caisse « chiffonnée » après un
-frein à main ou un tête-à-queue) ;
+frein à main ou un tête-à-queue) ; le mesh est recentré horizontalement comme
+les nodes (moyenne source JBeam) pour que les passages de roue coïncident avec
+les roues ;
 (déformation de caisse).
 MCP officiel Unity CLI connecté à OpenCode (`capture_game_view`,
 `runtime_simulate_key`, `test_run`).

@@ -329,7 +329,7 @@ libre via la touche C** (souris orbite, défilement 2 doigts/molette zoome, curs
 verrouillé) et **MCP Unity CLI**
 validés (90 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 roues visuelles 0,185 m + jante centrées sur le node d'ancrage (suivent les ailes
-déformées), véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes / 783 beams, 0–100 km/h
+déformées ; mesh ré-aligné horizontalement sur les nodes via `NodeSourceMean`), véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes / 783 beams, 0–100 km/h
 en ~10 s, capture MCP 90 km/h 4/4, arrêt complet au frein, voiture bloquée par
 un poteau). Le contrôleur simule en **pas fixe 1/60** et **interpole le rendu**
 entre les deux derniers pas (`alpha = reste accumulateur / pas` : positions de

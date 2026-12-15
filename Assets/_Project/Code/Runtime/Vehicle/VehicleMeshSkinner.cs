@@ -163,6 +163,24 @@ namespace BeamMG.Runtime.Vehicle
             if (vertices.Count == 0 || materials.Count == 0)
                 return;
 
+            // Les nodes physiques ont été recentrés en soustrayant la moyenne
+            // des nodes source (JSON). Le mesh, lui, est dans le repère source
+            // (DAE/JBeam) : on applique la même translation horizontale pour
+            // que les passages de roue du mesh coïncident avec les roues.
+            Vector3 sourceMean = Vehicle != null
+                ? ToVector3(Vehicle.NodeSourceMean)
+                : Vector3.zero;
+            if (Mathf.Abs(sourceMean.x) > 1e-5f || Mathf.Abs(sourceMean.z) > 1e-5f)
+            {
+                for (int v = 0; v < vertices.Count; v++)
+                {
+                    Vector3 vertex = vertices[v];
+                    vertex.x -= sourceMean.x;
+                    vertex.z -= sourceMean.z;
+                    vertices[v] = vertex;
+                }
+            }
+
             // Aligner le mesh sur le centre vertical des nodes : la géométrie
             // physique est centrée sur le châssis, alors que l'OBJ a son origine
             // au sol. Sans ce recalage, la caisse flottait au-dessus des roues.
