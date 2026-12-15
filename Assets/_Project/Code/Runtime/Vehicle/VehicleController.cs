@@ -720,7 +720,28 @@ namespace BeamMG.Runtime.Vehicle
                              $" · x {Vehicle.World.LastDamageX:0.0}, z {Vehicle.World.LastDamageZ:0.0}";
             }
 
-            GUI.Box(new Rect(12f, 12f, 390f, 262f), "beam-mg — prototype");
+            // Surface sous la première roue au sol (physique par roue via
+            // SurfaceZone.Sample) : indispensable pour lire les secteurs du
+            // Surface Circuit et le split-µ.
+            string surfaceText = "Surface : —";
+            for (int i = 0; i < Vehicle.Wheels.Length; i++)
+            {
+                Wheel wheel = Vehicle.Wheels[i];
+                if (!wheel.IsGrounded)
+                    continue;
+                SurfaceType surface = SurfaceZone.Resolve(ToVector3(wheel.WorldPosition));
+                string name = surface == SurfaceType.Gravel
+                    ? "Gravier"
+                    : surface == SurfaceType.Dirt
+                        ? "Terre (hors-piste)"
+                        : surface == SurfaceType.Wet
+                            ? "Humide"
+                            : "Asphalte";
+                surfaceText = $"Surface : {name} · µ {SurfaceZone.FrictionFor(surface):0.00} · roulement ×{SurfaceZone.RollingResistanceFor(surface):0.0}";
+                break;
+            }
+
+            GUI.Box(new Rect(12f, 12f, 390f, 286f), "beam-mg — prototype");
             GUI.Label(new Rect(24f, 38f, 366f, 20f), $"Vitesse : {speedKmh:0} km/h");
             GUI.Label(new Rect(24f, 58f, 366f, 20f), drivetrain);
             GUI.Label(new Rect(24f, 78f, 366f, 20f), $"Roues au sol : {grounded}/4");
@@ -750,6 +771,7 @@ namespace BeamMG.Runtime.Vehicle
             GUI.Label(new Rect(24f, 218f, 366f, 20f), damageText);
             GUI.Label(new Rect(24f, 238f, 366f, 20f), impactText);
             GUI.color = previousColor;
+            GUI.Label(new Rect(24f, 258f, 366f, 20f), surfaceText);
         }
     }
 }

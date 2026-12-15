@@ -571,14 +571,17 @@ namespace BeamMG.Simulation.Vehicle
             wheel.WorldPosition = wheelCenter;
             wheel.ContactNormal = normal;
 
-            // Sol sous la roue : adhérence et résistance au roulement.
+            // Sol sous la roue : adhérence, résistance au roulement et
+            // traînée de labourage (gravier/terre).
             float surfaceFriction = 1f;
             float surfaceRolling = 1f;
+            float surfacePloughing = 0f;
             if (SurfaceQuery != null)
             {
                 SurfaceSample sample = SurfaceQuery(wheelCenter);
                 surfaceFriction = Clamp(sample.Friction, 0.05f, 1.5f);
                 surfaceRolling = MathF.Max(0.1f, sample.RollingResistance);
+                surfacePloughing = MathF.Max(0f, sample.Ploughing);
             }
 
             float bounceDamping = wheel.BounceDamping > 0f ? wheel.BounceDamping : damperC;
@@ -600,6 +603,22 @@ namespace BeamMG.Simulation.Vehicle
             wheel.NormalForce = normalForce;
 
             World.AddForce(wheel.Anchor, normal * normalForce);
+
+            // Labourage : traînée quadratique opposée au déplacement au sol
+            // (la roue pousse le gravier/la terre devant elle). Nulle sur
+            // asphalte, elle raccourcit nettement le roulage libre sur loose.
+            if (surfacePloughing > 0f)
+            {
+                Float3 groundVelocity = anchor.Velocity -
+                                        normal * Float3.Dot(anchor.Velocity, normal);
+                float groundSpeed = groundVelocity.Magnitude;
+                if (groundSpeed > 0.01f)
+                {
+                    Float3 ploughForce = groundVelocity.Normalized *
+                                          (-surfacePloughing * groundSpeed * groundSpeed);
+                    World.AddForce(wheel.Anchor, ploughForce);
+                }
+            }
 
             Float3 wheelForward = RotateAroundAxis(Forward, normal, wheel.SteerAngle);
 

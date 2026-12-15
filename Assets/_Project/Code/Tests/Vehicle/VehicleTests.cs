@@ -51,6 +51,92 @@ namespace BeamMG.Tests.Vehicle
                 "un sol à faible adhérence doit allonger le freinage");
         }
 
+        [Test]
+        public void Vehicle_BrakingDistanceOrdersBySurfaceGrip()
+        {
+            float asphalt = BrakingDistance(1f);
+            float gravel = BrakingDistance(SurfaceFrictionGravel);
+            float dirt = BrakingDistance(SurfaceFrictionDirt);
+            float wet = BrakingDistance(SurfaceFrictionWet);
+
+            Assert.That(gravel, Is.GreaterThan(asphalt + 0.5f),
+                "le gravier doit freiner plus long que l'asphalte");
+            Assert.That(dirt, Is.GreaterThan(gravel),
+                "la terre doit freiner plus long que le gravier");
+            Assert.That(wet, Is.GreaterThan(dirt),
+                "l'humide (µ le plus bas) doit freiner le plus long");
+        }
+
+        private const float SurfaceFrictionGravel = 0.72f;
+        private const float SurfaceFrictionDirt = 0.62f;
+        private const float SurfaceFrictionWet = 0.55f;
+
+        private static float BrakingDistance(float surfaceFriction)
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+            vehicle.Throttle = 1f;
+            for (int i = 0; i < 180; i++)
+                vehicle.Step(1f / 60f);
+
+            vehicle.SurfaceQuery = _ => new SurfaceSample
+            {
+                Friction = surfaceFriction,
+                RollingResistance = 1f,
+            };
+            vehicle.Throttle = 0f;
+            vehicle.Brake = 1f;
+            Float3 start = vehicle.Center;
+            float distance = 0f;
+            for (int i = 0; i < 600 && vehicle.Speed > 0.3f; i++)
+            {
+                Float3 before = vehicle.Center;
+                vehicle.Step(1f / 60f);
+                Float3 delta = vehicle.Center - before;
+                delta.Y = 0f;
+                distance += delta.Magnitude;
+            }
+
+            return distance;
+        }
+
+        [Test]
+        public void Vehicle_PloughingShortensCoastDown()
+        {
+            float free = CoastRemainingSpeed(0f);
+            float ploughed = CoastRemainingSpeed(0.9f);
+
+            Assert.That(ploughed, Is.LessThan(free - 0.5f),
+                "le labourage (terre/gravier) doit ralentir le roulage libre");
+        }
+
+        private static float CoastRemainingSpeed(float ploughing)
+        {
+            SoftBodyVehicle vehicle = CreateVehicle();
+
+            for (int i = 0; i < 60; i++)
+                vehicle.Step(1f / 60f);
+            vehicle.Throttle = 1f;
+            for (int i = 0; i < 270; i++)
+                vehicle.Step(1f / 60f);
+
+            // Le labourage n'est appliqué qu'en roulage libre pour isoler son
+            // effet (même vitesse initiale dans les deux cas).
+            vehicle.SurfaceQuery = _ => new SurfaceSample
+            {
+                Friction = 1f,
+                RollingResistance = 1f,
+                Ploughing = ploughing,
+            };
+            vehicle.Throttle = 0f;
+            vehicle.Brake = 0f;
+            for (int i = 0; i < 240; i++)
+                vehicle.Step(1f / 60f);
+
+            return vehicle.Speed;
+        }
+
         private static float RemainingSpeedAfterBraking(float surfaceFriction)
         {
             SoftBodyVehicle vehicle = CreateVehicle();

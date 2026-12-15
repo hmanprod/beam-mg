@@ -26,6 +26,9 @@ namespace BeamMG.Tests.PlayMode
             Assert.That(hub.OtherScene, Is.EqualTo("SurfaceCircuit"));
             Assert.That(hub.OtherLabel, Is.EqualTo("Pamela"));
             Assert.That(GameObject.Find("MapPortal_Pamela"), Is.Not.Null, "portail Pamela absent");
+            // Portail près du spawn (0,-250), pas au bout de la map.
+            Assert.That(Vector3.Distance(hub.PortalPosition, new Vector3(0f, 0f, -250f)),
+                Is.LessThan(20f), "le portail TestMap doit être proche du spawn");
 
             hub.Travel();
             yield return null;
@@ -50,6 +53,8 @@ namespace BeamMG.Tests.PlayMode
             Assert.That(hub, Is.Not.Null, "MapHub absent de SurfaceCircuit");
             Assert.That(hub.OtherScene, Is.EqualTo("TestMap"));
             Assert.That(GameObject.Find("MapPortal_TestMap"), Is.Not.Null, "portail retour absent");
+            Assert.That(Vector3.Distance(hub.PortalPosition, new Vector3(-178.557f, 0f, -65.369f)),
+                Is.LessThan(20f), "le portail Pamela doit être proche du spawn");
 
             hub.Travel();
             yield return null;

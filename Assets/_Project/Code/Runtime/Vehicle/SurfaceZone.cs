@@ -100,6 +100,21 @@ namespace BeamMG.Runtime.Vehicle
             }
         }
 
+        /// <summary>
+        /// Traînée de labourage par roue (N/(m/s)²) : 0 sur asphalte/humide,
+        /// la roue « dégage » le gravier ou la terre en roulant.
+        /// </summary>
+        public static float PloughingFor(SurfaceType surface)
+        {
+            switch (surface)
+            {
+                case SurfaceType.Gravel: return 0.55f;
+                case SurfaceType.Dirt: return 0.9f;
+                case SurfaceType.Wet: return 0.02f;
+                default: return 0f;
+            }
+        }
+
         /// <summary>Échantillon physique du sol (pour SoftBodyVehicle.SurfaceQuery).</summary>
         public static SurfaceSample Sample(Vector3 point)
         {
@@ -108,6 +123,7 @@ namespace BeamMG.Runtime.Vehicle
             {
                 Friction = FrictionFor(surface),
                 RollingResistance = RollingResistanceFor(surface),
+                Ploughing = PloughingFor(surface),
             };
         }
     }

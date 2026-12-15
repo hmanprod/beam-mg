@@ -19,7 +19,7 @@ namespace BeamMG.Runtime.Maps
         public string CurrentLabel = "TestMap";
         public string OtherScene = "SurfaceCircuit";
         public string OtherLabel = "Pamela";
-        public Vector3 PortalPosition = new Vector3(322f, 0f, 150f);
+        public Vector3 PortalPosition = new Vector3(10f, 0f, -238f);
         public float PortalYawDeg = 90f;
         public float PortalWidth = 8f;
         public Color PortalColor = new Color(0.2f, 0.8f, 1f);

@@ -235,7 +235,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   `VehicleScenarioRunner` (accélération, captures PNG, rapport JSON) + bascule
   de map `MapHub` (`MapHubPlayModeTests`).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (96 tests EditMode + 5 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (98 tests EditMode + 5 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -255,8 +255,8 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   `tools/track-conversion/convert_torcs_palmela.py`. Spécification :
   `docs/maps/surface-circuit.md`.
 - Bascule entre maps : un `MapHub` (Runtime/Maps) dans chaque scène de map ;
-  `F1` ou le portail de l'autre map charge l'autre scène (`TestMap` ⇄
-  `SurfaceCircuit`).
+  `F1` ou le portail de l'autre map (à ~11–16 m du spawn, hors trajectoire)
+  charge l'autre scène (`TestMap` ⇄ `SurfaceCircuit`).
 - Aucun merge si les tests du solveur échouent.
 - Profiler Unity avant/après toute optimisation ; joindre les chiffres au commit.
 
@@ -375,7 +375,7 @@ friction par surface sont opérationnels et vérifiés en live. **Circuit de tes
 des surfaces** : scène `SurfaceCircuit.unity` (« Pamela », tracé TORCS Palmela
 redessiné ×2, 2 844 m, 39 m de marge au sol) avec 4 secteurs (Asphalte → Humide
 → Gravier → Terre) et split-µ asphalte/terre sur les 124 m finaux ; `MapHub`
-(F1 ou portail) bascule TestMap ⇄ SurfaceCircuit. 96 tests EditMode + 5 tests
+(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 98 tests EditMode + 5 tests
 PlayMode verts (2026-12-15) ; `RoadMeshBuilder` corrigé (ligne droite et
 connecteur de TestMap visibles).
 

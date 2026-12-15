@@ -26,15 +26,15 @@ namespace BeamMG.Editor
             var root = new GameObject("TestMap");
             root.AddComponent<TestMapBootstrap>();
 
-            // Portail Pamela : au-delà du yard, hors des trajectoires testées
-            // (ligne droite à x = 0, crash lab à x ~ -250, boucle à x = 100..300,
-            // yard à x ~ 250). Traversé vers +X depuis le yard.
+            // Portail Pamela : à ~16 m du spawn (0, -250), à droite de la
+            // ligne droite et hors trajectoire : visible dès le départ, traversé
+            // vers +X en tournant à droite (déclenchement x 7,5..12,5, z -242..-234).
             var hubGo = new GameObject("MapHub");
             var hub = hubGo.AddComponent<MapHub>();
             hub.CurrentLabel = "TestMap";
             hub.OtherScene = "SurfaceCircuit";
             hub.OtherLabel = "Pamela";
-            hub.PortalPosition = new Vector3(322f, 0f, 150f);
+            hub.PortalPosition = new Vector3(10f, 0f, -238f);
             hub.PortalYawDeg = 90f;
             hub.PortalColor = new Color(0.2f, 0.8f, 1f);
 

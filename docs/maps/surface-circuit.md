@@ -62,6 +62,8 @@ Les quatre secteurs font environ un quart du tour chacun :
 | 2 | Gravier | 1 | 0,72 | ×2,40 | 1 426,7 m | 694,9 m | 24,4 % | 84, 56, 44, 40 |
 | 3 | Terre | 2 | 0,62 | ×2,00 | 2 121,6 m | 722,5 m | 25,4 % | 124 (split), 106, 48, 46 |
 
+Traînée de **labourage** (ploughing, façon table de surfaces Skidpad) ajoutée en plus de µ/roulement : 0 sur Asphalte, 0,02 (Humide), 0,55 (Gravier), 0,9 (Terre) N/(m/s)² par roue — force quadratique opposée au déplacement, appliquée dans `SurfaceSample.Ploughing` / `SurfaceZone.PloughingFor`. Elle raccourcit nettement le roulage libre sur les secteurs loose.
+
 ⚠ Les index `Surface` du JSON sont ceux de l'enum C# `BeamMG.Runtime.Vehicle.SurfaceType` :
 `Asphalt = 0`, `Gravel = 1`, `Dirt = 2`, `Wet = 3` (et non l'ordre des secteurs).
 
@@ -156,8 +158,8 @@ Chaque scène de map embarque un GameObject `MapHub` (créé par son builder) :
 
 | Scène | Portail (X, Z), yaw | Couleur | Destination |
 |---|---|---|---|
-| TestMap | `(322 ; 150)`, 90° — au-delà du yard, hors trajectoires testées | cyan | Surface Circuit (« Pamela ») |
-| SurfaceCircuit | `(−158 ; −35)`, 90° — 20 m à droite de la première droite, 30 m devant le spawn | orange | TestMap |
+| TestMap | `(10 ; -238)`, 90° — à ~16 m à droite du spawn `(0 ; -250)`, hors trajectoire | cyan | Surface Circuit (« Pamela ») |
+| SurfaceCircuit | `(−168 ; −63)`, 90° — à ~11 m à droite du spawn `(−178,6 ; −65,4)`, hors piste | orange | TestMap |
 
 - **`F1`** charge l'autre scène immédiatement.
 - **Portail** : le franchir (centre du véhicule dans la porte : 8 m de large × ±2,5 m ; test de proximité XZ, car le véhicule soft-body n'a pas de Rigidbody et les triggers PhysX ne le voient pas) déclenche le même chargement. Le portail n'est armé qu'après 2 s (anti-rebond au chargement de scène).
@@ -230,7 +232,7 @@ OK : circuit verifie hors Unity.
   joints entre surfaces (mesuré ≤ 0,04 m ici) et largeur d'arc majorée de 0,3 m.
 - **Ordre des zones** : la zone hors-piste est la dernière déclarée ; inverser
   l'ordre ou déplacer sa création casserait la priorité de la piste.
-- **HUD véhicule** : la surface courante sous les roues n'est pas affichée dans le HUD du véhicule (`VehicleController` non modifié) ; le bandeau `MapHub` n'affiche que la carte et le portail.
+- **HUD véhicule** : la surface courante sous la première roue au sol est affichée (`Surface : <nom> · µ … · roulement ×…`) ; le bandeau `MapHub` affiche la carte et le portail.
 - **Bascule** : changement de scène complet — le véhicule repart sain au spawn de la map d'accueil (pas de conservation des dégâts). Le raccourci `F1` appelle le même `Travel()` que les portails, validé par les tests ; il n'a pas été exercé par une vraie pression de touche dans cette passe.
 - **Pas de tour automatique** : `VehicleScenarioRunner` ne gère qu'une entrée
   constante (pas de waypoints) ; le tour complet se fait à la main ou via MCP.
@@ -240,7 +242,7 @@ OK : circuit verifie hors Unity.
 
 ## 10. Suite possible
 
-- Afficher la surface courante sous les roues dans le HUD du véhicule.
+- (Résolu) Surface courante + µ + roulement affichés dans le HUD du véhicule.
 - Ajouter des zones de surface aux **bosses** ou irrégularités quand le support
   roue cessera d'être un plan (surface + relief isolés).
 - Convertir d'autres tracés TORCS légers via le même script (paramètres `SCALE`,

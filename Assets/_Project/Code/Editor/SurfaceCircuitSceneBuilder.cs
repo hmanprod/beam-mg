@@ -39,14 +39,14 @@ namespace BeamMG.Editor
             var bootstrap = root.AddComponent<SurfaceCircuitBootstrap>();
             bootstrap.TrackData = data;
 
-            // Portail retour : à ~20 m à droite de la première droite, 30 m devant
-            // le spawn (hors piste, visible depuis le spawn), traversé vers +X.
+            // Portail retour : à ~11 m du spawn (-178,6 ; -65,4), à droite de la
+            // première droite (hors piste), visible depuis le spawn, traversé vers +X.
             var hubGo = new GameObject("MapHub");
             var hub = hubGo.AddComponent<MapHub>();
             hub.CurrentLabel = "Pamela";
             hub.OtherScene = "TestMap";
             hub.OtherLabel = "TestMap";
-            hub.PortalPosition = new Vector3(-158f, 0f, -35f);
+            hub.PortalPosition = new Vector3(-168f, 0f, -63f);
             hub.PortalYawDeg = 90f;
             hub.PortalColor = new Color(1f, 0.55f, 0.15f);
 

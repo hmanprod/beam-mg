@@ -41,6 +41,11 @@ namespace BeamMG.Tests.Vehicle
                     Is.EqualTo(SurfaceZone.RollingResistanceFor(SurfaceType.Gravel)));
 
                 SurfaceSample outside = SurfaceZone.Sample(new Vector3(-300f, 0f, -300f));
+                Assert.That(inside.Ploughing,
+                    Is.EqualTo(SurfaceZone.PloughingFor(SurfaceType.Gravel)));
+                Assert.That(SurfaceZone.PloughingFor(SurfaceType.Asphalt), Is.EqualTo(0f));
+                Assert.That(SurfaceZone.PloughingFor(SurfaceType.Dirt),
+                    Is.GreaterThan(SurfaceZone.PloughingFor(SurfaceType.Gravel)));
                 Assert.That(outside.Friction, Is.EqualTo(1f));
                 Assert.That(SurfaceZone.Resolve(new Vector3(-300f, 0f, -300f)),
                     Is.EqualTo(SurfaceType.Asphalt));

@@ -157,9 +157,9 @@ Une fois les critères validés :
   (menu `beam-mg/Build Test Map Scene`) ; la scène contient aussi un `MapHub`.
 - Contenu : sol 700 × 700 m, ligne droite 600 m, boucle ~640 m, crash lab,
   bandes de surfaces, props.
-- Accès à Pamela : touche `F1` ou portail cyan au `(322 ; 150)` (au-delà du
-  yard, hors des trajectoires testées) → charge `SurfaceCircuit` ; un portail
-  orange près du spawn de Pamela ramène à TestMap (voir
+- Accès à Pamela : touche `F1` ou portail cyan à `(10 ; -238)`, à ~16 m à
+  droite du spawn `(0 ; -250)`, hors trajectoire → charge `SurfaceCircuit` ;
+  un portail orange près du spawn de Pamela ramène à TestMap (voir
   `docs/maps/surface-circuit.md` §6).
 - Véhicule : châssis soft-body + 4 suspensions raycast, conduite clavier/manette,
   caméra de poursuite, HUD, reset `R`.

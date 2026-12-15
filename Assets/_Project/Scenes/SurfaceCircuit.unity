@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &685263670
+--- !u!1 &1111587995
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 685263672}
-  - component: {fileID: 685263671}
+  - component: {fileID: 1111587997}
+  - component: {fileID: 1111587996}
   m_Layer: 0
   m_Name: MapHub
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &685263671
+--- !u!114 &1111587996
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 685263670}
+  m_GameObject: {fileID: 1111587995}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 78293442a9685495cbad3f6a6f07837a, type: 3}
@@ -151,19 +151,19 @@ MonoBehaviour:
   CurrentLabel: Pamela
   OtherScene: TestMap
   OtherLabel: TestMap
-  PortalPosition: {x: -158, y: 0, z: -35}
+  PortalPosition: {x: -168, y: 0, z: -63}
   PortalYawDeg: 90
   PortalWidth: 8
   PortalColor: {r: 1, g: 0.55, b: 0.15, a: 1}
   SwitchKey: 94
   Cooldown: 2
---- !u!4 &685263672
+--- !u!4 &1111587997
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 685263670}
+  m_GameObject: {fileID: 1111587995}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -172,7 +172,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1623101214
+--- !u!1 &1345840132
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -180,8 +180,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1623101216}
-  - component: {fileID: 1623101215}
+  - component: {fileID: 1345840134}
+  - component: {fileID: 1345840133}
   m_Layer: 0
   m_Name: SurfaceCircuit
   m_TagString: Untagged
@@ -189,26 +189,26 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1623101215
+--- !u!114 &1345840133
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1623101214}
+  m_GameObject: {fileID: 1345840132}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 38735dbf35d6b4282b7aa1fa4c451b1a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: BeamMG.Runtime::BeamMG.Runtime.SurfaceCircuit.SurfaceCircuitBootstrap
   TrackData: {fileID: 4900000, guid: ad5bd0fa946a54b629f4f296cec8c740, type: 3}
---- !u!4 &1623101216
+--- !u!4 &1345840134
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1623101214}
+  m_GameObject: {fileID: 1345840132}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -221,5 +221,5 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1623101216}
-  - {fileID: 685263672}
+  - {fileID: 1345840134}
+  - {fileID: 1111587997}
