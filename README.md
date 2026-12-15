@@ -58,7 +58,9 @@ visuel**, ainsi que l'état des **dégâts** (beams cassés / déformés, %) et 
 pour distinguer un vrai impact d'une déformation spontanée ; `R` répare.
 90 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
-Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
+Les roues visuelles sont des pneus de **0,185 m** (175/70 R13) avec jante
+métallique, centrés sur leur **node d'ancrage** (elles suivent la déformation
+du passage de roue en cas de choc). Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
 dans le repère rigide de la caisse (rotation/translation exactes, seule la
 déformation soft-body déforme le mesh : plus de caisse « chiffonnée » après un
 frein à main ou un tête-à-queue) ;

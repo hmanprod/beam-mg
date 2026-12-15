@@ -252,7 +252,10 @@ inverses.
   pas directement sous l'ancrage.
 - Le raycast échantillonne le **sol + les boîtes statiques + les cylindres bas**
   (rampes, plateformes, cônes, piles de pneus), pas seulement le plan `y = 0`.
-- Le **visuel des roues** suit la suspension ; la **caisse** est skinnée sur les
+- Le **visuel des roues** (pneu 0,185 m + jante, rayon 0,2876 m) est centré sur
+  le **node d'ancrage** de la roue + offset de suspension : il suit la
+  suspension et reste solidaire du passage de roue même caisse déformée ; la
+  **caisse** est skinnée sur les
   nodes **dans le repère rigide de la caisse** (centre + Forward/Up) : les
   déplacements de nodes sont relatifs à ce repère, donc un mouvement rigide
   (rotation/tête-à-queue) ne déforme jamais le mesh — seules les vraies

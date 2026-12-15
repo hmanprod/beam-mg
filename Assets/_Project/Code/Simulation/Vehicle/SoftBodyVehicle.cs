@@ -355,11 +355,15 @@ namespace BeamMG.Simulation.Vehicle
 
         private Float3 ComputeWheelCenter(Wheel wheel, float compression)
         {
-            Float3 local = wheel.LocalRestPosition;
-            return Center
-                   + Right * local.X
-                   + Up * (local.Y + compression)
-                   + Forward * local.Z;
+            // La roue suit son node d'ancrage (et non le centre moyen de la
+            // caisse) : si la carrosserie se déforme ou qu'une aile est
+            // enfoncée, la roue reste solidaire de son passage de roue.
+            Float3 anchorPosition = World.Nodes[wheel.Anchor].Position;
+            Float3 offset = wheel.Offset;
+            return anchorPosition
+                   + Right * offset.X
+                   + Up * (offset.Y + compression)
+                   + Forward * offset.Z;
         }
 
         private void ComputeDifferentialTorques()

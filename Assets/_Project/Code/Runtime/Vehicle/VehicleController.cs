@@ -32,10 +32,13 @@ namespace BeamMG.Runtime.Vehicle
         public Vector3 ModelOffset = new Vector3(0f, 0.14f, 0f);
         public Vector3 WheelVisualOffset = Vector3.zero;
         public float WheelTrackOffset = 0f;
+        /// <summary>Largeur visuelle du pneu (m) — 175/70 R13 ~ 0,185 m.</summary>
+        public float WheelWidth = 0.185f;
         public bool UseMeshSkinning = true;
 
         private Material _chassisMaterial;
         private Material _wheelMaterial;
+        private Material _rimMaterial;
         private GameObject _modelInstance;
         private Transform _modelRoot;
         private VehicleMeshSkinner _meshSkinner;
@@ -62,7 +65,8 @@ namespace BeamMG.Runtime.Vehicle
                 new Vector3(point.X, point.Y, point.Z));
 
             _chassisMaterial = CreateMaterial(new Color(0.75f, 0.18f, 0.12f));
-            _wheelMaterial = CreateMaterial(new Color(0.08f, 0.08f, 0.09f));
+            _wheelMaterial = CreateMaterial(new Color(0.045f, 0.045f, 0.05f));
+            _rimMaterial = CreateMaterial(new Color(0.62f, 0.63f, 0.66f));
 
             ChassisVisual = CreateChassisVisual();
             WheelVisuals = new Transform[vehicle.Wheels.Length];
@@ -454,12 +458,26 @@ namespace BeamMG.Runtime.Vehicle
             GameObject wheelObject = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             wheelObject.name = $"Wheel_{index}";
             wheelObject.transform.SetParent(transform, false);
+            // Cylindre Unity : rayon 0,5 et hauteur 2 avant échelle. L'axe Y
+            // local est aligné sur l'essieu par UpdateVisuals.
+            float width = Mathf.Max(0.12f, WheelWidth);
             wheelObject.transform.localScale = new Vector3(
                 radius * 2f,
-                radius * 0.7f,
+                width * 0.5f,
                 radius * 2f);
             RemoveCollider(wheelObject);
             wheelObject.GetComponent<MeshRenderer>().sharedMaterial = _wheelMaterial;
+
+            // Jante / moyeu : disque métallique affleurant sur les deux faces
+            // du pneu, pour lire une vraie roue au lieu d'un bloc noir.
+            GameObject rimObject = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            rimObject.name = "Rim";
+            rimObject.transform.SetParent(wheelObject.transform, false);
+            rimObject.transform.localPosition = Vector3.zero;
+            rimObject.transform.localRotation = Quaternion.identity;
+            rimObject.transform.localScale = new Vector3(0.66f, 1.04f, 0.66f);
+            RemoveCollider(rimObject);
+            rimObject.GetComponent<MeshRenderer>().sharedMaterial = _rimMaterial;
             return wheelObject.transform;
         }
 
