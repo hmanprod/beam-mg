@@ -330,6 +330,8 @@ verrouillé) et **MCP Unity CLI**
 validés (90 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 roues visuelles 0,185 m + jante centrées sur le node d'ancrage (suivent les ailes
 déformées ; mesh ré-aligné horizontalement sur les nodes via `NodeSourceMean`),
+centre de roue rafraîchi après le pas solveur (supprime le retard visuel d'un pas :
+0,53 m à 115 km/h, pneu aligné sur l'amortisseur en roulant),
 amortissement de suspension projeté sur la normale du sol (corrige le pompage
 vertical/roues levées au-delà de ~85 km/h), véhicule 75 nodes à 3,25 ms managé, Mistral 148 nodes / 783 beams, 0–100 km/h
 en ~10 s, capture MCP 90 km/h 4/4, arrêt complet au frein, voiture bloquée par

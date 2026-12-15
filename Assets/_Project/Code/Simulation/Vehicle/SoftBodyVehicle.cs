@@ -326,6 +326,14 @@ namespace BeamMG.Simulation.Vehicle
             {
                 Wheel wheel = Wheels[i];
                 wheel.SpinAngle += wheel.AngularVelocity * deltaTime;
+
+                // Recentrer la roue sur son node d'ancrage APRÈS le pas du
+                // solveur : ApplyWheel a calculé le centre avant World.Step,
+                // donc sans ce rafraîchissement le visuel de la roue accuse
+                // un retard d'un pas (vitesse × dt, soit 0,53 m à 115 km/h),
+                // ce qui la désaligne du passage de roue et de l'amortisseur
+                // en roulant (invisible à l'arrêt).
+                wheel.WorldPosition = ComputeWheelCenter(wheel, wheel.Compression);
             }
         }
 
