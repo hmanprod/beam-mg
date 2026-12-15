@@ -1,7 +1,7 @@
 # AGENTS.md — beam-mg
 
 > Mémoire projet pour les agents IA. **À lire avant toute modification.**
-> Dernière mise à jour : 2026-12-12
+> Dernière mise à jour : 2026-12-15
 
 ---
 
@@ -231,10 +231,11 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 
 - Tests EditMode pour le solveur : conservation de l'énergie, erreur de contrainte,
   comportement au yield, rupture de beams, stabilité sur 10 000 pas.
-- Tests PlayMode : scène `TestMap` + scénario `VehicleScenarioRunner`
-  (accélération, captures PNG, rapport JSON).
+- Tests PlayMode : scènes `TestMap` et `SurfaceCircuit` + scénario
+  `VehicleScenarioRunner` (accélération, captures PNG, rapport JSON) + bascule
+  de map `MapHub` (`MapHubPlayModeTests`).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (90 tests EditMode + 2 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (96 tests EditMode + 5 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -246,6 +247,16 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
 - Map de test : `Assets/_Project/Scenes/TestMap.unity`, greybox généré par
   `BeamMG.Editor.TestMapSceneBuilder` (menu `beam-mg/Build Test Map Scene`).
   Spécification : `docs/maps/test-map.md`.
+- Map de test des surfaces : `Assets/_Project/Scenes/SurfaceCircuit.unity`
+  (« Pamela », tracé TORCS dérivé ×2, 2 844 m, 4 secteurs de surface + split-µ),
+  générée par `BeamMG.Editor.SurfaceCircuitSceneBuilder` (menu
+  `beam-mg/Build Surface Circuit Scene`) ; données
+  `Assets/_Project/Data/SurfaceCircuit/palmela-derived.json` produites par
+  `tools/track-conversion/convert_torcs_palmela.py`. Spécification :
+  `docs/maps/surface-circuit.md`.
+- Bascule entre maps : un `MapHub` (Runtime/Maps) dans chaque scène de map ;
+  `F1` ou le portail de l'autre map charge l'autre scène (`TestMap` ⇄
+  `SurfaceCircuit`).
 - Aucun merge si les tests du solveur échouent.
 - Profiler Unity avant/après toute optimisation ; joindre les chiffres au commit.
 
@@ -360,7 +371,13 @@ actuels laissent encore les carrosseries s'interpénétrer à vitesse élevée),
 couple de réaction moteur sur le châssis, démarreur/afterfire, impacts
 localisés 3D, puis polish visuel. Les dégâts locaux sur contact, le
 détachement de pièces (bloc avant à ≥ 100 km/h), la marche arrière et la
-friction par surface sont opérationnels et vérifiés en live.
+friction par surface sont opérationnels et vérifiés en live. **Circuit de test
+des surfaces** : scène `SurfaceCircuit.unity` (« Pamela », tracé TORCS Palmela
+redessiné ×2, 2 844 m, 39 m de marge au sol) avec 4 secteurs (Asphalte → Humide
+→ Gravier → Terre) et split-µ asphalte/terre sur les 124 m finaux ; `MapHub`
+(F1 ou portail) bascule TestMap ⇄ SurfaceCircuit. 96 tests EditMode + 5 tests
+PlayMode verts (2026-12-15) ; `RoadMeshBuilder` corrigé (ligne droite et
+connecteur de TestMap visibles).
 
 ## 13. Références
 

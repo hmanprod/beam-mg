@@ -28,11 +28,16 @@ namespace BeamMG.Runtime.TestMap
 
             for (int i = 0; i < count; i++)
             {
-                Vector3 previous = points[(i - 1 + count) % count];
-                Vector3 next = points[(i + 1) % count];
+                // Polyligne fermée : voisins avec rebouclage. Polyligne ouverte :
+                // voisins bornés aux extrémités (sans rebouclage, une droite à
+                // 2 points aurait une tangente nulle et donc une largeur nulle).
+                Vector3 previous = closed ? points[(i - 1 + count) % count] : points[Mathf.Max(0, i - 1)];
+                Vector3 next = closed ? points[(i + 1) % count] : points[Mathf.Min(count - 1, i + 1)];
 
                 Vector3 tangent = next - previous;
                 tangent.y = 0f;
+                if (tangent.sqrMagnitude < 1e-8f)
+                    tangent = Vector3.forward;
                 tangent.Normalize();
 
                 Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;

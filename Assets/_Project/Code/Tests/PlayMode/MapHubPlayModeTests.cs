@@ -1,0 +1,65 @@
+using System.Collections;
+using BeamMG.Runtime.Maps;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace BeamMG.Tests.PlayMode
+{
+    /// <summary>
+    /// Vérifie le hub de navigation : chaque scène de map contient un MapHub et
+    /// son portail, et Travel() charge bien l'autre scène (SurfaceCircuit ⇄ TestMap).
+    /// </summary>
+    public sealed class MapHubPlayModeTests
+    {
+        [UnityTest]
+        public IEnumerator TestMap_Travel_LoadsSurfaceCircuit_WithHubAndPortal()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.2f);
+
+            MapHub hub = Object.FindAnyObjectByType<MapHub>();
+            Assert.That(hub, Is.Not.Null, "MapHub absent de TestMap");
+            Assert.That(hub.OtherScene, Is.EqualTo("SurfaceCircuit"));
+            Assert.That(hub.OtherLabel, Is.EqualTo("Pamela"));
+            Assert.That(GameObject.Find("MapPortal_Pamela"), Is.Not.Null, "portail Pamela absent");
+
+            hub.Travel();
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+
+            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("SurfaceCircuit"));
+            MapHub other = Object.FindAnyObjectByType<MapHub>();
+            Assert.That(other, Is.Not.Null, "MapHub absent de SurfaceCircuit");
+            Assert.That(other.OtherScene, Is.EqualTo("TestMap"));
+            Assert.That(GameObject.Find("MapPortal_TestMap"), Is.Not.Null, "portail retour absent");
+        }
+
+        [UnityTest]
+        public IEnumerator SurfaceCircuit_Travel_LoadsTestMap_WithHubAndPortal()
+        {
+            SceneManager.LoadScene("SurfaceCircuit");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.2f);
+
+            MapHub hub = Object.FindAnyObjectByType<MapHub>();
+            Assert.That(hub, Is.Not.Null, "MapHub absent de SurfaceCircuit");
+            Assert.That(hub.OtherScene, Is.EqualTo("TestMap"));
+            Assert.That(GameObject.Find("MapPortal_TestMap"), Is.Not.Null, "portail retour absent");
+
+            hub.Travel();
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+
+            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("TestMap"));
+            MapHub other = Object.FindAnyObjectByType<MapHub>();
+            Assert.That(other, Is.Not.Null, "MapHub absent de TestMap");
+            Assert.That(other.OtherScene, Is.EqualTo("SurfaceCircuit"));
+            Assert.That(GameObject.Find("MapPortal_Pamela"), Is.Not.Null, "portail Pamela absent");
+        }
+    }
+}

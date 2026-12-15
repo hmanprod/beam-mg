@@ -2,7 +2,7 @@
 
 > Petit terrain fermé pour valider la physique, la conduite et les dégâts avant
 > la vraie map Analakely/Anosy.
-> Statut : P1.5 — greybox implémenté · Dernière mise à jour : 2026-12-12
+> Statut : P1.5 — greybox implémenté · Dernière mise à jour : 2026-12-15
 
 ## 1. Objectif
 
@@ -150,16 +150,24 @@ Une fois les critères validés :
 3. Ajouter progressivement des éléments de la map réelle (trottoirs, pentes,
    carrefours) sans changer l'échelle 1:1.
 
-## 10. Implémentation actuelle (2026-12-12)
+## 10. Implémentation actuelle (2026-12-15)
 
 - Scène : `Assets/_Project/Scenes/TestMap.unity`.
 - Génération : `TestMapBootstrap` (runtime) + `TestMapSceneBuilder`
-  (menu `beam-mg/Build Test Map Scene`).
+  (menu `beam-mg/Build Test Map Scene`) ; la scène contient aussi un `MapHub`.
 - Contenu : sol 700 × 700 m, ligne droite 600 m, boucle ~640 m, crash lab,
   bandes de surfaces, props.
+- Accès à Pamela : touche `F1` ou portail cyan au `(322 ; 150)` (au-delà du
+  yard, hors des trajectoires testées) → charge `SurfaceCircuit` ; un portail
+  orange près du spawn de Pamela ramène à TestMap (voir
+  `docs/maps/surface-circuit.md` §6).
 - Véhicule : châssis soft-body + 4 suspensions raycast, conduite clavier/manette,
   caméra de poursuite, HUD, reset `R`.
-- Test PlayMode : `TestMap_LoadsAndVehicleRuns`.
+- Tests PlayMode : `TestMap_LoadsAndVehicleRuns`, `ScenarioRunner_AcceleratesAndCaptures`,
+  `MapHubPlayModeTests` (bascule).
+- Rendu : `RoadMeshBuilder` corrigé (tangente bornée aux extrémités des
+  polylignes ouvertes) — la ligne droite et le connecteur, auparavant de largeur
+  nulle (invisibles), sont désormais rendus.
 
 Limites : les murs, rampes et barrières sont **collisionnables** via
 `SoftBodyBox`. Les piles de pneus, cônes et poteaux restent visuels pour

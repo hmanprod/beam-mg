@@ -24,7 +24,7 @@ namespace BeamMG.Tests.PlayMode
             yield return null;
             yield return null;
 
-            SurfaceCircuitBootstrap bootstrap = Object.FindFirstObjectByType<SurfaceCircuitBootstrap>();
+            SurfaceCircuitBootstrap bootstrap = Object.FindAnyObjectByType<SurfaceCircuitBootstrap>();
             Assert.That(bootstrap, Is.Not.Null, "bootstrap absent de la scène SurfaceCircuit");
             Assert.That(bootstrap.TrackData, Is.Not.Null,
                 "TrackData non assigné (régénérer la scène via le menu)");

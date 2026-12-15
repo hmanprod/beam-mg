@@ -63,9 +63,17 @@ namespace BeamMG.Tests.SurfaceCircuit
             Assert.That(data.Ribbons.Length, Is.GreaterThanOrEqualTo(4));
             Assert.That(data.Sectors.Length, Is.EqualTo(4));
             Assert.That(data.Probes.Length, Is.GreaterThanOrEqualTo(6));
+            // Ordre de parcours : Asphalte, Humide, Gravier, Terre (index de l'enum SurfaceType).
+            int[] expectedOrder =
+            {
+                (int)SurfaceType.Asphalt,
+                (int)SurfaceType.Wet,
+                (int)SurfaceType.Gravel,
+                (int)SurfaceType.Dirt,
+            };
             for (int s = 0; s < data.Sectors.Length; s++)
             {
-                Assert.That(data.Sectors[s].Surface, Is.EqualTo(s), "ordre des secteurs");
+                Assert.That(data.Sectors[s].Surface, Is.EqualTo(expectedOrder[s]), "ordre des secteurs");
                 Assert.That(data.Sectors[s].Length, Is.GreaterThan(data.Length * 0.15f),
                     $"secteur {s} trop petit");
             }

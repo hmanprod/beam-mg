@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using BeamMG.Runtime.Maps;
 using BeamMG.Runtime.SurfaceCircuit;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -9,9 +10,10 @@ using UnityEngine.SceneManagement;
 namespace BeamMG.Editor
 {
     /// <summary>
-    /// Génère la scène SurfaceCircuit : racine + SurfaceCircuitBootstrap, avec le
-    /// TextAsset des données (palmela-derived.json) assigné. La scène TestMap n'est
-    /// pas modifiée ; la nouvelle scène est AJOUTÉE aux build settings.
+    /// Génère la scène SurfaceCircuit : racine + SurfaceCircuitBootstrap (TextAsset
+    /// palmela-derived.json assigné) et un MapHub (F1 ou portail près du départ
+    /// pour revenir à TestMap). La scène TestMap n'est pas modifiée ; la nouvelle
+    /// scène est AJOUTÉE aux build settings.
     /// Menu : beam-mg/Build Surface Circuit Scene.
     /// </summary>
     public static class SurfaceCircuitSceneBuilder
@@ -36,6 +38,17 @@ namespace BeamMG.Editor
             var root = new GameObject("SurfaceCircuit");
             var bootstrap = root.AddComponent<SurfaceCircuitBootstrap>();
             bootstrap.TrackData = data;
+
+            // Portail retour : à ~20 m à droite de la première droite, 30 m devant
+            // le spawn (hors piste, visible depuis le spawn), traversé vers +X.
+            var hubGo = new GameObject("MapHub");
+            var hub = hubGo.AddComponent<MapHub>();
+            hub.CurrentLabel = "Pamela";
+            hub.OtherScene = "TestMap";
+            hub.OtherLabel = "TestMap";
+            hub.PortalPosition = new Vector3(-158f, 0f, -35f);
+            hub.PortalYawDeg = 90f;
+            hub.PortalColor = new Color(1f, 0.55f, 0.15f);
 
             Directory.CreateDirectory("Assets/_Project/Scenes");
             EditorSceneManager.SaveScene(scene, ScenePath);

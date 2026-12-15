@@ -60,12 +60,14 @@ RENDER_STR_STEP_M = 4.0      # pas des points de ruban visuel dans les droites (
 SPAWN_DISTANCE = 15.0        # spawn : distance depuis la ligne de départ (m)
 GROUND_SIZE = 700.0          # sol visuel + zone hors-piste (m, centrés à l'origine)
 
-SURFACE_ASPHALT, SURFACE_WET, SURFACE_GRAVEL, SURFACE_DIRT = 0, 1, 2, 3
+# Indices = ordre de l'enum C# BeamMG.Runtime.Vehicle.SurfaceType
+# (Asphalt, Gravel, Dirt, Wet) — ne pas reordonner sans modifier l'enum.
+SURFACE_ASPHALT, SURFACE_GRAVEL, SURFACE_DIRT, SURFACE_WET = 0, 1, 2, 3
 SURFACE_NAMES = {
     SURFACE_ASPHALT: "Asphalt",
-    SURFACE_WET: "Wet",
     SURFACE_GRAVEL: "Gravel",
     SURFACE_DIRT: "Dirt",
+    SURFACE_WET: "Wet",
 }
 # Ordre des secteurs dans le sens de parcours (quarts du tour).
 SECTOR_SURFACES = (SURFACE_ASPHALT, SURFACE_WET, SURFACE_GRAVEL, SURFACE_DIRT)

@@ -2,8 +2,8 @@
 
 > Circuit fermé léger pour tester les surfaces (asphalte, humide, gravier, terre,
 > split-µ) en roulant, sans toucher à la physique du véhicule ni à TestMap.
-> Statut : données générées et vérifiées hors Unity ; scène Unity à générer via
-> le menu `beam-mg/Build Surface Circuit Scene` (voir §6).
+> Statut : scène générée, tests EditMode/PlayMode verts, bascule TestMap ⇄ Pamela
+> opérationnelle (F1 ou portail).
 > Dernière mise à jour : 2026-12-15
 
 ## 1. Objectif
@@ -55,12 +55,15 @@ Les surfaces sont attribuées par **segment TORCS entier** (d'après le milieu d
 segment sur le tour), de sorte que chaque frontière tombe sur un joint de segments.
 Les quatre secteurs font environ un quart du tour chacun :
 
-| Ordre | Surface | Index | µ | Roulement | Début | Longueur | Part | Plus longues droites (m) |
+| Ordre | Surface | Index `SurfaceType` | µ | Roulement | Début | Longueur | Part | Plus longues droites (m) |
 |---|---|---|---|---|---|---|---|---|
 | 0 | Asphalte | 0 | 1,00 | ×1,00 | 0,0 m | 726,3 m | 25,5 % | 106 (départ), 64, 32, 28 |
-| 1 | Humide | 1 | 0,55 | ×1,25 | 726,3 m | 700,4 m | 24,6 % | 114, 50, 48, 32 |
-| 2 | Gravier | 2 | 0,72 | ×2,40 | 1 426,7 m | 694,9 m | 24,4 % | 84, 56, 44, 40 |
-| 3 | Terre | 3 | 0,62 | ×2,00 | 2 121,6 m | 722,5 m | 25,4 % | 124 (split), 106, 48, 46 |
+| 1 | Humide | 3 | 0,55 | ×1,25 | 726,3 m | 700,4 m | 24,6 % | 114, 50, 48, 32 |
+| 2 | Gravier | 1 | 0,72 | ×2,40 | 1 426,7 m | 694,9 m | 24,4 % | 84, 56, 44, 40 |
+| 3 | Terre | 2 | 0,62 | ×2,00 | 2 121,6 m | 722,5 m | 25,4 % | 124 (split), 106, 48, 46 |
+
+⚠ Les index `Surface` du JSON sont ceux de l'enum C# `BeamMG.Runtime.Vehicle.SurfaceType` :
+`Asphalt = 0`, `Gravel = 1`, `Dirt = 2`, `Wet = 3` (et non l'ordre des secteurs).
 
 **Split-µ** — la plus longue droite du secteur Terre est le **dernier segment**
 (124,0 m, de 2 720,0 m à 2 844,0 m, juste avant la ligne de départ, cap 0°) :
@@ -119,10 +122,13 @@ débouche directement sur la ligne de départ, qui marque le retour à l'Asphalt
 | `Assets/_Project/Code/Runtime/SurfaceCircuit/SurfaceCircuitData.cs` | DTOs JsonUtility (PascalCase = clés JSON). |
 | `Assets/_Project/Code/Runtime/SurfaceCircuit/SurfaceCircuitMeshBuilder.cs` | Génération des rubans visuels (sans collider). |
 | `Assets/_Project/Code/Runtime/SurfaceCircuit/SurfaceCircuitBootstrap.cs` | Construit sol, rubans, ligne de départ, zones (piste puis hors-piste), véhicule, caméra, soleil. |
-| `Assets/_Project/Code/Editor/SurfaceCircuitSceneBuilder.cs` | Menu `beam-mg/Build Surface Circuit Scene` : crée `Scenes/SurfaceCircuit.unity` et l'ajoute aux build settings (sans écraser TestMap). |
-| `Assets/_Project/Scenes/SurfaceCircuit.unity` | **À générer dans Unity** via le menu ci-dessus (non commitée pour l'instant). |
+| `Assets/_Project/Code/Runtime/Maps/MapHub.cs` | Bascule entre maps : `F1` ou portail → charge l'autre scène ; bandeau HUD et libellé du portail. |
+| `Assets/_Project/Code/Runtime/Maps/MapPortal.cs` | Portail visuel (deux piliers + linteau, sans collider) et test de proximité XZ. |
+| `Assets/_Project/Code/Editor/SurfaceCircuitSceneBuilder.cs` | Menu `beam-mg/Build Surface Circuit Scene` : crée `Scenes/SurfaceCircuit.unity` (bootstrap + `MapHub`) et l'ajoute aux build settings (sans écraser TestMap). |
+| `Assets/_Project/Scenes/SurfaceCircuit.unity` | Scène générée par le menu ci-dessus (versionnée). |
 | `Assets/_Project/Code/Tests/SurfaceCircuit/SurfaceCircuitDataTests.cs` | EditMode : structure du JSON, sondes, split-µ, rubans, spawn. |
 | `Assets/_Project/Code/Tests/PlayMode/SurfaceCircuitPlayModeTests.cs` | PlayMode : charge la scène, résout les sondes par les `SurfaceZone` réelles, vérifie le spawn. |
+| `Assets/_Project/Code/Tests/PlayMode/MapHubPlayModeTests.cs` | PlayMode : `Travel()` dans les deux sens TestMap ⇄ SurfaceCircuit, présence du hub et du portail. |
 | `Assets/_Project/Code/Tests/Vehicle/SurfaceTests.cs` | Ajout : zone tournée 90° (OBB) ; tests existants inchangés. |
 
 ### Régénérer les données (hors Unity)
@@ -144,7 +150,22 @@ Le builder crée `Assets/_Project/Scenes/SurfaceCircuit.unity` (racine
 `SurfaceCircuit` + `SurfaceCircuitBootstrap`, `TrackData` assigné) et **ajoute**
 la scène aux build settings — la scène `TestMap` existante n'est pas modifiée.
 
-## 7. Vérification hors Unity (déjà exécutée)
+### Basculer entre TestMap et Pamela (`MapHub`)
+
+Chaque scène de map embarque un GameObject `MapHub` (créé par son builder) :
+
+| Scène | Portail (X, Z), yaw | Couleur | Destination |
+|---|---|---|---|
+| TestMap | `(322 ; 150)`, 90° — au-delà du yard, hors trajectoires testées | cyan | Surface Circuit (« Pamela ») |
+| SurfaceCircuit | `(−158 ; −35)`, 90° — 20 m à droite de la première droite, 30 m devant le spawn | orange | TestMap |
+
+- **`F1`** charge l'autre scène immédiatement.
+- **Portail** : le franchir (centre du véhicule dans la porte : 8 m de large × ±2,5 m ; test de proximité XZ, car le véhicule soft-body n'a pas de Rigidbody et les triggers PhysX ne le voient pas) déclenche le même chargement. Le portail n'est armé qu'après 2 s (anti-rebond au chargement de scène).
+- **Changement de scène** (`SceneManager.LoadScene`) : le véhicule réapparaît sain au spawn de la map d'accueil ; les `SurfaceZone` de la scène quittée se désenregistrent via `OnDisable` ; aucune fusion d'état entre les maps.
+- **HUD** : bandeau en haut à droite `Carte : <nom> / [F1] Portail : <autre>` ; libellé `▼ <autre> (portail)` projeté au-dessus du portail quand il est dans le champ de la caméra.
+- Les deux scènes sont dans les build settings ; si la scène cible manque, `MapHub` journalise un avertissement unique et ne fait rien.
+
+## 7. Vérifications
 
 Sortie du convertisseur (`python3 tools/track-conversion/convert_torcs_palmela.py`) :
 
@@ -169,11 +190,18 @@ OK : circuit verifie hors Unity.
   de surface résolvent sur la surface voisine (débord de coin d'une zone de
   virage, tolérance de 1,2 m autour des joints).
 - **Hors-piste** : 5 692 points à 1,5 m au-delà des bords → Terre.
-- **Non testé dans Unity à cet instant** : le chantier Unity est laissé à
-  l'agent voiture (tests EditMode/PlayMode, génération de scène, capture visuelle
-  et conduite). Voir §8 pour la suite.
+### Vérifications dans Unity (2026-12-15)
 
-## 8. Protocole de test conseillé (quand Unity sera libre)
+- **Scènes générées** : `SurfaceCircuit.unity` (racine `SurfaceCircuit` + `MapHub`, `TrackData` assigné) et `TestMap.unity` régénérée (racine `TestMap` + `MapHub`) ; les deux sont dans les build settings, sans écrasement mutuel.
+- **Tests EditMode** : **96/96** (`SurfaceCircuitDataTests` 5/5, `SurfaceTests` dont la zone tournée 90°, le reste inchangé).
+- **Tests PlayMode** : **5/5** (`TestMapPlayModeTests` 2, `SurfaceCircuitPlayModeTests` 1, `MapHubPlayModeTests` 2 — `Travel()` dans les deux sens).
+- **Play mode live, captures inspectées** :
+  - SurfaceCircuit : spawn sur l'asphalte (4/4 roues au sol, centre y 0,58), **585 `SurfaceZone` actives** (584 + hors-piste, 0 nulle), sondes **7/7**, rubans colorés par surface, portail orange visible depuis le spawn avec son libellé ;
+  - franchissement réel du portail → chargement de **TestMap** (véhicule + véhicule garé + 4 bandes de surface, 4/4 roues) ; portail cyan Pamela franchi → retour à **SurfaceCircuit** (spawn, 585 zones).
+- **Bug corrigé au passage** : les index `Surface` du JSON s'appuyaient sur un ordre d'enum erroné (Asphalt/Wet/Gravel/Dirt). Les données sont désormais alignées sur `BeamMG.Runtime.Vehicle.SurfaceType` (`Asphalt = 0`, `Gravel = 1`, `Dirt = 2`, `Wet = 3`) : sans cela, le secteur « humide » roulait en gravier et le split-µ droit était humide au lieu de terre.
+- **Console** : 0 erreur.
+
+## 8. Protocole de test conseillé (conduite)
 
 1. Générer la scène via le menu, ouvrir `SurfaceCircuit`, vérifier visuellement
    (Scene view / capture) que les rubans colorés coïncident avec le sol et que le
@@ -202,10 +230,8 @@ OK : circuit verifie hors Unity.
   joints entre surfaces (mesuré ≤ 0,04 m ici) et largeur d'arc majorée de 0,3 m.
 - **Ordre des zones** : la zone hors-piste est la dernière déclarée ; inverser
   l'ordre ou déplacer sa création casserait la priorité de la piste.
-- **Scène non encore générée** : `SurfaceCircuit.unity` n'existe qu'après le menu
-  Unity ; les tests PlayMode associés échouent tant que la scène n'est pas créée.
-- **HUD** : la surface courante n'est pas affichée dans le HUD (modification de
-  `VehicleController`, réservé à l'autre agent ; tranche différée).
+- **HUD véhicule** : la surface courante sous les roues n'est pas affichée dans le HUD du véhicule (`VehicleController` non modifié) ; le bandeau `MapHub` n'affiche que la carte et le portail.
+- **Bascule** : changement de scène complet — le véhicule repart sain au spawn de la map d'accueil (pas de conservation des dégâts). Le raccourci `F1` appelle le même `Travel()` que les portails, validé par les tests ; il n'a pas été exercé par une vraie pression de touche dans cette passe.
 - **Pas de tour automatique** : `VehicleScenarioRunner` ne gère qu'une entrée
   constante (pas de waypoints) ; le tour complet se fait à la main ou via MCP.
 - **Source** : licence du dépôt TORCS d'origine non explicite ; XML source non
@@ -214,10 +240,8 @@ OK : circuit verifie hors Unity.
 
 ## 10. Suite possible
 
-- Afficher la surface courante dans le HUD (après fusion du chantier voiture).
+- Afficher la surface courante sous les roues dans le HUD du véhicule.
 - Ajouter des zones de surface aux **bosses** ou irrégularités quand le support
   roue cessera d'être un plan (surface + relief isolés).
 - Convertir d'autres tracés TORCS légers via le même script (paramètres `SCALE`,
   `WIDTH`, `SECTOR_SURFACES`, `SPLIT_ENABLED` en tête de fichier).
-- Mettre à jour `docs/maps/test-map.md` et `AGENTS.md` (§10/§12) après validation
-  visuelle et tests dans Unity.
