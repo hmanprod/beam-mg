@@ -60,8 +60,10 @@ namespace BeamMG.Simulation.Vehicle
         /// <summary>
         /// Échelle globale appliquée aux déformations de rupture des beams
         /// JBeam (Strength / (Spring × L)). Calibrée sur le lab de crash pour
-        /// la Mistral : 0 beam à 20 km/h, ~5 à 35 km/h, ~9 à 50 km/h,
-        /// ~22 à 70 km/h, ~46 à 100 km/h contre un mur.
+        /// la Mistral (mur) : ~5 beams à 30 km/h, ~9 à 50 km/h, ~22 à 70 km/h,
+        /// ~31 à 85 km/h, puis ~68 et détachement du bloc avant (1 pièce,
+        /// 1 276 vertices) à partir de 100 km/h. La déformation/rupture n'est
+        /// autorisée que lors d'un impact (voir SoftBodyWorld.ImpactDamageMinSpeed).
         /// </summary>
         public const float BreakStrainScale = 0.2f;
 
@@ -98,6 +100,7 @@ namespace BeamMG.Simulation.Vehicle
             // (le broad-phase des colliders fait déjà l'essentiel du gain).
             World.Substeps = 6;
             World.Iterations = 4;
+            World.ProgressiveDetachment = true;
             // Le damping global ne doit pas servir de frein aérodynamique :
             // à 0.1 /s il mangeait ~1.7 m/s² à 60 km/h. Les beams et la
             // suspension amortissent déjà la structure.

@@ -265,6 +265,9 @@ namespace BeamMG.Runtime.Vehicle
         /// <summary>Signale un impact (collision véhicule-véhicule) à l'audio.</summary>
         public void NotifyImpact(float speed)
         {
+            if (Vehicle != null && Vehicle.World != null)
+                Vehicle.World.NotifyExternalImpact(speed);
+
             VehicleAudio audio = GetComponent<VehicleAudio>();
             if (audio != null)
                 audio.TriggerCrash(speed);

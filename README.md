@@ -36,16 +36,19 @@ piles de pneus et cônes via `SoftBodyCylinder` ; les maillages statiques via
 `SoftBodyMeshCollider` (grille de triangles, façon Rigs of Rods). Contacts avec
 friction de Coulomb et restitution. Les ruptures de beams émettent un événement
 `BeamBroken` (compteurs par pas) pour la destruction et l'audio. Les beams
-JBeam cassent selon `Strength / (Spring × longueur)` ; **quand un groupe de
-nodes se détache du châssis, ses vertices sont retirés du skin principal et
-les triangles de liaison masqués** (pièces détachées façon Rigs of Rods).
+JBeam cassent selon `Strength / (Spring × longueur)` ; **la déformation
+permanente et la rupture ne s'activent que sur impact** (mur, sol, véhicule —
+pas de voiture « en papier » au frein à main) ; **quand une pièce perd la
+moitié de ses attaches, les dernières cèdent** et ses vertices sont retirés du
+skin principal, triangles de liaison masqués (crash frontal ≥ 100 km/h :
+détachement du bloc avant, 1 pièce / 1 276 vertices).
 Une seconde voiture est garée sur la carte ; les **collisions
 véhicule-véhicule** sont résolues node/sphère contre node/sphère
 (`SoftBodyWorldCollision`, restitution + friction).
 La simulation tourne en pas fixe 1/60 dans le contrôleur. Le HUD affiche
 **rapport, tr/min, embrayage**, ainsi que **FPS, temps de frame, temps physique
 et temps visuel**.
-83 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+86 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
 (déformation de caisse).

@@ -156,10 +156,60 @@ namespace BeamMG.Tests.SoftBody
             int a = world.AddNode(Float3.Zero, 0f);
             int b = world.AddNode(new Float3(3f, 0f, 0f), 1f);
             int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.1f, breakStrain: 10f);
+            world.NotifyExternalImpact(5f);
 
             world.Step(1f / 60f);
 
             Assert.That(world.BeamAt(beam).RestLength, Is.GreaterThan(1.5f));
+        }
+
+        [Test]
+        public void SlowLoad_DoesNotDeformOrBreakWithoutImpact()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 0,
+                PlasticCreep = 0.5f,
+            };
+
+            int a = world.AddNode(Float3.Zero, 0f);
+            int b = world.AddNode(new Float3(3f, 0f, 0f), 1f);
+            int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.1f, breakStrain: 0.5f);
+
+            for (int i = 0; i < 30; i++)
+                world.Step(1f / 60f);
+
+            Assert.That(world.BeamAt(beam).IsBroken, Is.False,
+                "une déformation élastique sans impact ne doit pas casser le beam");
+            Assert.That(world.BeamAt(beam).RestLength, Is.EqualTo(1f).Within(1e-5f),
+                "une déformation élastique sans impact ne doit pas fluer");
+        }
+
+        [Test]
+        public void NotifyExternalImpact_RespecteLeSeuilDeVitesse()
+        {
+            var world = new SoftBodyWorld
+            {
+                Gravity = Float3.Zero,
+                Substeps = 1,
+                Iterations = 0,
+            };
+
+            int a = world.AddNode(Float3.Zero, 0f);
+            int b = world.AddNode(new Float3(10f, 0f, 0f), 1f);
+            int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.2f, breakStrain: 0.5f);
+
+            world.NotifyExternalImpact(1f);
+            world.Step(1f / 60f);
+            Assert.That(world.BeamAt(beam).IsBroken, Is.False,
+                "un impact sous le seuil ne doit pas autoriser la rupture");
+
+            world.NotifyExternalImpact(5f);
+            world.Step(1f / 60f);
+            Assert.That(world.BeamAt(beam).IsBroken, Is.True,
+                "un impact au-dessus du seuil doit autoriser la rupture");
         }
 
         [Test]
@@ -175,6 +225,7 @@ namespace BeamMG.Tests.SoftBody
             int a = world.AddNode(Float3.Zero, 0f);
             int b = world.AddNode(new Float3(10f, 0f, 0f), 1f);
             int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.2f, breakStrain: 0.5f);
+            world.NotifyExternalImpact(5f);
 
             world.Step(1f / 60f);
 
@@ -610,6 +661,7 @@ namespace BeamMG.Tests.SoftBody
             int a = world.AddNode(Float3.Zero, 0f);
             int b = world.AddNode(new Float3(10f, 0f, 0f), 1f);
             int beam = world.AddBeam(a, b, 1f, yieldStrain: 0.2f, breakStrain: 0.5f);
+            world.NotifyExternalImpact(5f);
 
             int firedBeam = -1;
             int firedCount = 0;
@@ -720,6 +772,54 @@ namespace BeamMG.Tests.SoftBody
             Assert.That(fired, Is.EqualTo(1));
             Assert.That(world.BrokenBeamCount, Is.EqualTo(1));
             Assert.That(world.LastBrokenBeamIndex, Is.EqualTo(beam));
+        }
+
+        [Test]
+        public void ProgressiveDetachment_BreaksRemainingBridgesAtHalf()
+        {
+            var world = new SoftBodyWorld { Gravity = Float3.Zero, Substeps = 1, Iterations = 0 };
+            int n0 = world.AddNode(new Float3(0f, 0f, 0f), 1f);
+            int n1 = world.AddNode(new Float3(1f, 0f, 0f), 1f);
+            int n2 = world.AddNode(new Float3(0f, 1f, 0f), 1f);
+            int p0 = world.AddNode(new Float3(3f, 0f, 0f), 1f);
+            int p1 = world.AddNode(new Float3(4f, 0f, 0f), 1f);
+            int p2 = world.AddNode(new Float3(3f, 1f, 0f), 1f);
+
+            // Châssis principal et pièce : beams structurels.
+            world.AddBeam(n0, n1);
+            world.AddBeam(n1, n2);
+            world.AddBeam(p0, p1);
+            world.AddBeam(p1, p2);
+
+            // 4 attaches cassables entre les deux.
+            int[] bridges =
+            {
+                world.AddBeam(n0, p0, 3f, yieldStrain: 10f, breakStrain: 0.2f),
+                world.AddBeam(n1, p1, 3f, yieldStrain: 10f, breakStrain: 0.2f),
+                world.AddBeam(n0, p2, 3f, yieldStrain: 10f, breakStrain: 0.2f),
+                world.AddBeam(n1, p0, 3f, yieldStrain: 10f, breakStrain: 0.2f),
+            };
+
+            var partition = new BeamPartition();
+
+            // Une seule attache cassée (25 %) : la pièce reste tenue.
+            world.BreakBeam(bridges[0]);
+            world.Step(1f / 60f);
+            Assert.That(world.Beams[bridges[1]].IsBroken, Is.False,
+                "sous 50 % d'attaches rompues, la pièce doit rester attachée");
+            partition.Recompute(world);
+            Assert.That(partition.ComponentCount, Is.EqualTo(1));
+
+            // Deux attaches sur quatre (50 %) : les restantes cèdent.
+            world.BreakBeam(bridges[1]);
+            world.Step(1f / 60f);
+            Assert.That(world.Beams[bridges[2]].IsBroken, Is.True);
+            Assert.That(world.Beams[bridges[3]].IsBroken, Is.True);
+
+            partition.Recompute(world);
+            Assert.That(partition.ComponentCount, Is.EqualTo(2));
+            Assert.That(partition.IsMain(p0), Is.False, "la pièce doit être détachée");
+            Assert.That(partition.GetComponentSize(partition.GetComponent(p0)), Is.EqualTo(3));
         }
 
         [Test]

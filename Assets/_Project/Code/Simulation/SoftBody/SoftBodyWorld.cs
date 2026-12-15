@@ -35,6 +35,16 @@ namespace BeamMG.Simulation.SoftBody
         private int _nodeCount;
         private int _beamCount;
 
+        // Détachement progressif : composantes du sous-graphe de beams
+        // structuraux (incassables ou très résistants) reliées au châssis
+        // principal par des beams « attaches » cassables.
+        private int[] _structuralPart = Array.Empty<int>();
+        private int[] _partNodeCount = Array.Empty<int>();
+        private int[] _bridgeOffset = Array.Empty<int>();
+        private int[] _bridgeBeams = Array.Empty<int>();
+        private int _detachPartCount;
+        private int _detachBeamCount = -1;
+
         public Float3 Gravity = new Float3(0f, -9.81f, 0f);
         public float GroundHeight;
         public float GroundFriction = 0.9f;
@@ -45,6 +55,25 @@ namespace BeamMG.Simulation.SoftBody
         public float MaxPosition = 10000f;
         public int Substeps = 12;
         public int Iterations = 8;
+
+        /// <summary>
+        /// Vitesse d'impact minimale (m/s) pour qu'un contact (mur, sol,
+        /// véhicule) autorise la déformation permanente et la rupture des
+        /// beams. En dessous, les efforts des pneus, du frein à main ou des
+        /// virages restent purement élastiques : pas de voiture « en papier ».
+        /// </summary>
+        public float ImpactDamageMinSpeed = 4.5f;
+        /// <summary>Durée (s) pendant laquelle un impact détecté autorise encore le fluage/rupture.</summary>
+        public float ImpactMemorySeconds = 0.25f;
+        private float _impactMemoryTimer;
+
+        /// <summary>
+        /// Rupture en chaîne : quand au moins cette fraction des attaches
+        /// cassables d'une pièce est rompue, les attaches restantes cèdent et
+        /// la pièce se détache.
+        /// </summary>
+        public bool ProgressiveDetachment = true;
+        public float DetachBridgeFraction = 0.5f;
 
         public int NodeCount => _nodeCount;
         public int BeamCount => _beamCount;
@@ -60,6 +89,8 @@ namespace BeamMG.Simulation.SoftBody
         public int LastBrokenBeamIndex { get; private set; } = -1;
         /// <summary>Vitesse d'impact maximale contre le décor pendant le dernier Step (m/s).</summary>
         public float ImpactSpeedThisStep { get; private set; }
+        /// <summary>Plus grande déformation de beam mesurée pendant le dernier Step.</summary>
+        public float MaxStrainThisStep { get; private set; }
         /// <summary>Déclenché avec l'index du beam qui vient de casser.</summary>
         public event Action<int> BeamBroken;
 
@@ -75,6 +106,16 @@ namespace BeamMG.Simulation.SoftBody
         }
 
         public void ClearForces() => Array.Clear(_forces, 0, _nodeCount);
+
+        /// <summary>
+        /// Signale un impact externe (collision véhicule-véhicule résolue hors
+        /// du Step) pour autoriser la déformation/rupture des beams.
+        /// </summary>
+        public void NotifyExternalImpact(float speed)
+        {
+            if (speed >= ImpactDamageMinSpeed)
+                _impactMemoryTimer = MathF.Max(_impactMemoryTimer, ImpactMemorySeconds);
+        }
 
         /// <summary>Casse un beam immédiatement (dégâts scriptés, tests, événements).</summary>
         public bool BreakBeam(int index)
@@ -400,6 +441,8 @@ namespace BeamMG.Simulation.SoftBody
             }
 
             ClearForces();
+            ImpactSpeedThisStep = 0f;
+            _impactMemoryTimer = 0f;
         }
 
         public void Step(float deltaTime)
@@ -412,8 +455,10 @@ namespace BeamMG.Simulation.SoftBody
 
             Array.Clear(_grounded, 0, _nodeCount);
             UpdateStaticContactCulling();
+            _impactMemoryTimer = MathF.Max(0f, _impactMemoryTimer - deltaTime);
             BrokenBeamsThisStep = 0;
             ImpactSpeedThisStep = 0f;
+            MaxStrainThisStep = 0f;
 
             for (int s = 0; s < substeps; s++)
             {
@@ -442,6 +487,9 @@ namespace BeamMG.Simulation.SoftBody
 
             ApplyGroundFriction(deltaTime);
             ClearForces();
+
+            if (ImpactSpeedThisStep >= ImpactDamageMinSpeed)
+                _impactMemoryTimer = ImpactMemorySeconds;
         }
 
         private void Integrate(float dt)
@@ -986,17 +1034,31 @@ namespace BeamMG.Simulation.SoftBody
             }
         }
 
+        private const float StructuralBreakStrain = 5f;
+
+        private static bool IsStructuralBeam(in SoftBodyBeam beam) =>
+            beam.BreakStrain <= 0f || beam.BreakStrain > StructuralBreakStrain;
+
         private void ApplyYieldAndBreak()
         {
             float creep = Clamp01(PlasticCreep);
 
+            // Seul un impact (contact brutal contre le décor, le sol ou un
+            // autre véhicule) autorise le fluage plastique et la rupture. Un
+            // frein à main à haute vitesse ou un virage appuie fort sur les
+            // pneus mais ne déforme pas le châssis.
+            bool impactActive = _impactMemoryTimer > 0f ||
+                                ImpactSpeedThisStep >= ImpactDamageMinSpeed;
+
             for (int i = 0; i < _beamCount; i++)
             {
                 ref SoftBodyBeam beam = ref _beams[i];
-                if (beam.IsBroken || beam.RestLength <= 1e-5f)
-                    continue;
-
                 float maxStrain = _maxStrain[i];
+                if (maxStrain > MaxStrainThisStep)
+                    MaxStrainThisStep = maxStrain;
+
+                if (!impactActive || beam.IsBroken || beam.RestLength <= 1e-5f)
+                    continue;
 
                 if (beam.BreakStrain > 0f && maxStrain >= beam.BreakStrain)
                 {
@@ -1011,6 +1073,194 @@ namespace BeamMG.Simulation.SoftBody
                 beam.RestLength += (delta.Magnitude - beam.RestLength) * creep;
                 beam.RestLength = Math.Max(1e-4f, beam.RestLength);
             }
+
+            if (ProgressiveDetachment)
+                TryDetachParts();
+        }
+
+        /// <summary>
+        /// Reconstruit les composantes « pièces » (sous-graphe des beams
+        /// structuraux) et leurs attaches cassables vers le châssis principal.
+        /// </summary>
+        private void EnsureDetachGroups()
+        {
+            _detachBeamCount = _beamCount;
+            int n = _nodeCount;
+            if (n == 0)
+            {
+                _detachPartCount = 0;
+                _structuralPart = Array.Empty<int>();
+                _partNodeCount = Array.Empty<int>();
+                _bridgeOffset = Array.Empty<int>();
+                _bridgeBeams = Array.Empty<int>();
+                return;
+            }
+
+            var parent = new int[n];
+            var size = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                parent[i] = i;
+                size[i] = 1;
+            }
+
+            for (int b = 0; b < _beamCount; b++)
+            {
+                ref SoftBodyBeam beam = ref _beams[b];
+                if (!IsStructuralBeam(beam))
+                    continue;
+                UnionNodes(parent, size, beam.NodeA, beam.NodeB);
+            }
+
+            int mainRoot = 0;
+            int mainSize = -1;
+            for (int i = 0; i < n; i++)
+            {
+                int root = FindNode(parent, i);
+                if (size[root] > mainSize)
+                {
+                    mainSize = size[root];
+                    mainRoot = root;
+                }
+            }
+
+            var rootPart = new int[n];
+            for (int i = 0; i < n; i++)
+                rootPart[i] = -1;
+
+            rootPart[mainRoot] = 0;
+            int partCount = 1;
+            _structuralPart = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                int root = FindNode(parent, i);
+                if (rootPart[root] < 0)
+                    rootPart[root] = partCount++;
+                _structuralPart[i] = rootPart[root];
+            }
+
+            _partNodeCount = new int[partCount];
+            for (int i = 0; i < n; i++)
+                _partNodeCount[_structuralPart[i]]++;
+
+            // Attaches : beams cassables dont les deux extrémités sont dans
+            // deux pièces différentes.
+            var counts = new int[partCount];
+            for (int b = 0; b < _beamCount; b++)
+            {
+                ref SoftBodyBeam beam = ref _beams[b];
+                if (IsStructuralBeam(beam))
+                    continue;
+
+                int pa = _structuralPart[beam.NodeA];
+                int pb = _structuralPart[beam.NodeB];
+                if (pa == pb)
+                    continue;
+                if (pa != 0) counts[pa]++;
+                if (pb != 0) counts[pb]++;
+            }
+
+            _bridgeOffset = new int[partCount + 1];
+            for (int p = 1; p < partCount; p++)
+                _bridgeOffset[p + 1] = _bridgeOffset[p] + counts[p];
+
+            _bridgeBeams = new int[_bridgeOffset[partCount]];
+            var cursor = new int[partCount];
+            for (int p = 0; p < partCount; p++)
+                cursor[p] = _bridgeOffset[p];
+
+            for (int b = 0; b < _beamCount; b++)
+            {
+                ref SoftBodyBeam beam = ref _beams[b];
+                if (IsStructuralBeam(beam))
+                    continue;
+
+                int pa = _structuralPart[beam.NodeA];
+                int pb = _structuralPart[beam.NodeB];
+                if (pa == pb)
+                    continue;
+                if (pa != 0) _bridgeBeams[cursor[pa]++] = b;
+                if (pb != 0) _bridgeBeams[cursor[pb]++] = b;
+            }
+
+            _detachPartCount = partCount;
+        }
+
+        private void TryDetachParts()
+        {
+            if (_detachBeamCount != _beamCount)
+                EnsureDetachGroups();
+            if (_detachPartCount <= 1)
+                return;
+
+            float fraction = ClampValue(DetachBridgeFraction, 0.01f, 1f);
+            for (int p = 1; p < _detachPartCount; p++)
+            {
+                // Les pièces minuscules (un seul node) restent gérées par la
+                // rupture normale de leurs beams.
+                if (_partNodeCount[p] < 3)
+                    continue;
+
+                int start = _bridgeOffset[p];
+                int end = _bridgeOffset[p + 1];
+                int total = end - start;
+                if (total <= 1)
+                    continue;
+
+                int broken = 0;
+                for (int k = start; k < end; k++)
+                {
+                    if (_beams[_bridgeBeams[k]].IsBroken)
+                        broken++;
+                }
+
+                if (broken == 0 || broken >= total)
+                    continue;
+                if (broken < total * fraction)
+                    continue;
+
+                // Rupture en chaîne : les attaches restantes cèdent.
+                for (int k = start; k < end; k++)
+                {
+                    int beamIndex = _bridgeBeams[k];
+                    if (!_beams[beamIndex].IsBroken)
+                        BreakBeam(beamIndex);
+                }
+            }
+        }
+
+        private static int FindNode(int[] parent, int x)
+        {
+            int root = x;
+            while (parent[root] != root)
+                root = parent[root];
+
+            while (parent[x] != x)
+            {
+                int next = parent[x];
+                parent[x] = root;
+                x = next;
+            }
+
+            return root;
+        }
+
+        private static void UnionNodes(int[] parent, int[] size, int a, int b)
+        {
+            int ra = FindNode(parent, a);
+            int rb = FindNode(parent, b);
+            if (ra == rb)
+                return;
+
+            if (size[ra] < size[rb])
+            {
+                int swap = ra;
+                ra = rb;
+                rb = swap;
+            }
+
+            parent[rb] = ra;
+            size[ra] += size[rb];
         }
 
         private void Sanitize()
