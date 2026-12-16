@@ -218,6 +218,7 @@ namespace BeamMG.Runtime.Vehicle
                 _bindings.Add(new MeshBinding
                 {
                     Mesh = mesh,
+                    Renderer = filter.GetComponent<Renderer>(),
                     PartName = partName,
                     Category = VehiclePartCatalog.CategoryFor(partName),
                     RestBody = restBody,
@@ -234,6 +235,7 @@ namespace BeamMG.Runtime.Vehicle
             for (int i = 0; i < _bindings.Count; i++)
                 UpdateDetachedTopology(_bindings[i], rebuildTriangles: false);
             RefreshDetachedTotals();
+            RefreshPartVisibility();
 
             _vertexCount = totalVertices;
         }
@@ -271,6 +273,38 @@ namespace BeamMG.Runtime.Vehicle
                     names.Add(_bindings[i].PartName);
             }
             return names.ToArray();
+        }
+
+        /// <summary>
+        /// Masque les sous-objets dont la pièce sémantique est brisée (vitres,
+        /// optiques sans nodes propres). Les pièces détachées restent visibles :
+        /// elles suivent leurs propres nodes et tombent avec le débris.
+        /// </summary>
+        private void RefreshPartVisibility()
+        {
+            if (World == null || World.PartCount == 0)
+                return;
+
+            for (int b = 0; b < _bindings.Count; b++)
+            {
+                MeshBinding binding = _bindings[b];
+                if (binding.Renderer == null)
+                    continue;
+
+                bool broken = false;
+                for (int p = 0; p < World.PartCount; p++)
+                {
+                    SoftBodyPart part = World.GetPart(p);
+                    if (part != null && part.IsShattered &&
+                        string.Equals(part.Id, binding.PartName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        broken = true;
+                        break;
+                    }
+                }
+
+                binding.Renderer.enabled = !broken;
+            }
         }
 
         private void RefreshDetachedTotals()
@@ -418,6 +452,7 @@ namespace BeamMG.Runtime.Vehicle
                 for (int b = 0; b < _bindings.Count; b++)
                     UpdateDetachedTopology(_bindings[b], rebuildTriangles: true);
                 RefreshDetachedTotals();
+                RefreshPartVisibility();
             }
 
             Quaternion inverseRotation = Quaternion.Inverse(rotation);
@@ -539,6 +574,7 @@ namespace BeamMG.Runtime.Vehicle
         private sealed class MeshBinding
         {
             public Mesh Mesh;
+            public Renderer Renderer;
             public string PartName;
             public string Category;
             public HashSet<int> DetachedComponents;

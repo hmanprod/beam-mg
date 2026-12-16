@@ -1,5 +1,6 @@
 using System.Collections;
 using BeamMG.Runtime.Maps;
+using BeamMG.Runtime.Vehicle;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -39,6 +40,41 @@ namespace BeamMG.Tests.PlayMode
             Assert.That(other, Is.Not.Null, "MapHub absent de SurfaceCircuit");
             Assert.That(other.OtherScene, Is.EqualTo("TestMap"));
             Assert.That(GameObject.Find("MapPortal_TestMap"), Is.Not.Null, "portail retour absent");
+        }
+
+        [UnityTest]
+        public IEnumerator Mute_PersistsAcrossMapTravel()
+        {
+            GameAudio.Reset();
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.2f);
+
+            VehicleController controller = GameObject.Find("Vehicle")?.GetComponent<VehicleController>();
+            Assert.That(controller, Is.Not.Null);
+            controller.ToggleMute();
+            Assert.That(controller.AudioMuted, Is.True);
+            Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f));
+
+            MapHub hub = Object.FindAnyObjectByType<MapHub>();
+            Assert.That(hub, Is.Not.Null);
+            hub.Travel();
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+
+            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("SurfaceCircuit"));
+            VehicleController next = GameObject.Find("Vehicle")?.GetComponent<VehicleController>();
+            Assert.That(next, Is.Not.Null);
+            Assert.That(next.AudioMuted, Is.True,
+                "le HUD du nouveau contrôleur doit refléter le mute global");
+            Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f),
+                "le volume doit rester coupé après le changement de carte");
+
+            next.ToggleMute();
+            Assert.That(next.AudioMuted, Is.False);
+            Assert.That(AudioListener.volume, Is.EqualTo(1f).Within(0.01f));
+            GameAudio.Reset();
         }
 
         [UnityTest]

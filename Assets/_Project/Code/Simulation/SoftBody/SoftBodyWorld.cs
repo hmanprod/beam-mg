@@ -61,6 +61,7 @@ namespace BeamMG.Simulation.SoftBody
         private int[] _bridgeOffset = Array.Empty<int>();
         private int[] _bridgeBeams = Array.Empty<int>();
         private int _detachPartCount;
+        private SoftBodyPart[] _parts = Array.Empty<SoftBodyPart>();
         private int _detachBeamCount = -1;
 
         public Float3 Gravity = new Float3(0f, -9.81f, 0f);
@@ -149,6 +150,41 @@ namespace BeamMG.Simulation.SoftBody
 
         /// <summary>Déclenché avec l'index du beam qui vient de casser.</summary>
         public event Action<int> BeamBroken;
+
+        /// <summary>Pièce sémantique détachée (2B) ou brisée (vitre/optique, 2C).</summary>
+        public event Action<SoftBodyPart> PartBroken;
+
+        /// <summary>Nombre de pièces sémantiques suivies (0 = véhicule sans inventaire, détachement générique).</summary>
+        public int PartCount => _parts.Length;
+
+        public SoftBodyPart GetPart(int index) =>
+            index >= 0 && index < _parts.Length ? _parts[index] : null;
+
+        /// <summary>
+        /// Enregistre les pièces sémantiques (2B). Dès qu'il y en a, le
+        /// détachement générique par composantes est désactivé au profit des
+        /// attaches explicites de chaque pièce (AttachBeams).
+        /// </summary>
+        public void SetParts(SoftBodyPart[] parts)
+        {
+            if (parts == null || parts.Length == 0)
+            {
+                _parts = Array.Empty<SoftBodyPart>();
+                return;
+            }
+
+            // Copie défensive : le tableau de l'appelant peut être réutilisé.
+            _parts = new SoftBodyPart[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                _parts[i] = parts[i] ?? new SoftBodyPart
+                {
+                    Id = $"part_{i}",
+                    Category = "Other",
+                };
+                _parts[i].ResetState();
+            }
+        }
 
         public ref SoftBodyNode NodeAt(int index) => ref _nodes[index];
         public ref SoftBodyBeam BeamAt(int index) => ref _beams[index];
@@ -252,6 +288,8 @@ namespace BeamMG.Simulation.SoftBody
             LastDamageX = 0f;
             LastDamageZ = 0f;
             DamageEventCount = 0;
+            for (int i = 0; i < _parts.Length; i++)
+                _parts[i].ResetState();
         }
 
         public int AddStaticBox(
@@ -1403,8 +1441,74 @@ namespace BeamMG.Simulation.SoftBody
             if (damaged)
                 RecordDamageFromMarkedNodes();
 
-            if (ProgressiveDetachment)
+            if (_parts.Length > 0)
+            {
+                UpdateParts();
+            }
+            else if (ProgressiveDetachment)
+            {
                 TryDetachParts();
+            }
+        }
+
+        /// <summary>
+        /// Contrôle les attaches des pièces sémantiques (2B/2C). Appelé après
+        /// la rupture des beams d'un pas : si une part assez grande d'attaches
+        /// est rompue, les restantes cèdent en chaîne et la pièce se détache.
+        /// Une vitre (sans nodes propres) est marquée brisée dès qu'un de ses
+        /// beams fragiles rompt.
+        /// </summary>
+        private void UpdateParts()
+        {
+            for (int p = 0; p < _parts.Length; p++)
+            {
+                SoftBodyPart part = _parts[p];
+                if (part.IsBroken || part.AttachBeams.Length == 0)
+                    continue;
+
+                int broken = 0;
+                for (int k = 0; k < part.AttachBeams.Length; k++)
+                {
+                    int beamIndex = part.AttachBeams[k];
+                    if (beamIndex >= 0 && beamIndex < _beamCount && _beams[beamIndex].IsBroken)
+                        broken++;
+                }
+
+                part.BrokenAttachCount = broken;
+                if (broken == 0)
+                    continue;
+
+                int total = part.AttachBeams.Length;
+                if (part.Nodes.Length == 0)
+                {
+                    // Vitre / optique sans nodes propres : le premier beam
+                    // fragile rompu suffit à la briser. Une pièce avec un seul
+                    // node propre (pare-brise JBeam) se détache normalement.
+                    if (part.IsGlass || part.IsLight)
+                    {
+                        part.IsShattered = true;
+                        PartBroken?.Invoke(part);
+                    }
+                    continue;
+                }
+
+                float fraction = ClampValue(part.DetachFraction, 0.01f, 1f);
+                int threshold = Math.Max(1, (int)Math.Ceiling(total * fraction));
+                if (broken < threshold)
+                    continue;
+
+                // Rupture en chaîne des attaches restantes.
+                for (int k = 0; k < total; k++)
+                {
+                    int beamIndex = part.AttachBeams[k];
+                    if (beamIndex >= 0 && beamIndex < _beamCount && !_beams[beamIndex].IsBroken)
+                        BreakBeam(beamIndex);
+                }
+
+                part.BrokenAttachCount = total;
+                part.IsDetached = true;
+                PartBroken?.Invoke(part);
+            }
         }
 
         private void RecordDamageFromMarkedNodes()

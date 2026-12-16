@@ -18,6 +18,37 @@ namespace BeamMG.Simulation.Vehicle
         /// <summary>Inventaire des pièces du véhicule (métadonnées 2A ; vide pour le prototype).</summary>
         public VehiclePartDefinition[] Parts = Array.Empty<VehiclePartDefinition>();
 
+        /// <summary>Pièces physiques suivies par le solveur (2B/2C ; vide pour le prototype).</summary>
+        public SoftBodyPart[] PartStates { get; private set; } = Array.Empty<SoftBodyPart>();
+
+        /// <summary>Déclenché quand une pièce se détache ou qu'une vitre/optique se brise.</summary>
+        public event Action<SoftBodyPart> PartBroken;
+
+        /// <summary>Vrai si au moins une pièce sémantique est suivie (sinon détachement générique).</summary>
+        public bool HasSemanticParts => PartStates.Length > 0;
+
+        public string[] GetDetachedPartNames()
+        {
+            var names = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < PartStates.Length; i++)
+            {
+                if (PartStates[i].IsDetached)
+                    names.Add(PartStates[i].Id);
+            }
+            return names.ToArray();
+        }
+
+        public string[] GetShatteredPartNames()
+        {
+            var names = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < PartStates.Length; i++)
+            {
+                if (PartStates[i].IsShattered)
+                    names.Add(PartStates[i].Id);
+            }
+            return names.ToArray();
+        }
+
         public Float3 Forward = new Float3(0f, 0f, 1f);
         public Float3 Right = new Float3(1f, 0f, 0f);
         public Float3 Up = new Float3(0f, 1f, 0f);
@@ -107,6 +138,7 @@ namespace BeamMG.Simulation.Vehicle
             World = world;
             Wheels = wheels;
             Powertrain = new Powertrain(engine);
+            World.PartBroken += part => PartBroken?.Invoke(part);
             // 6 sous-pas / 4 itérations : compromis stabilité / coût mesuré
             // (le broad-phase des colliders fait déjà l'essentiel du gain).
             World.Substeps = 6;
@@ -841,6 +873,12 @@ namespace BeamMG.Simulation.Vehicle
                     collision);
             }
 
+            int[] beamToWorld = definition.Beams != null
+                ? new int[definition.Beams.Length]
+                : Array.Empty<int>();
+            for (int i = 0; i < beamToWorld.Length; i++)
+                beamToWorld[i] = -1;
+
             if (definition.Beams != null)
             {
                 for (int i = 0; i < definition.Beams.Length; i++)
@@ -873,6 +911,7 @@ namespace BeamMG.Simulation.Vehicle
 
                     float yieldStrain = MathF.Min(0.1f, breakStrain * 0.6f);
 
+                    beamToWorld[i] = world.BeamCount;
                     world.AddBeam(
                         beam.A,
                         beam.B,
@@ -956,8 +995,83 @@ namespace BeamMG.Simulation.Vehicle
             vehicle.Powertrain.SetMode(definition.TransmissionMode);
             if (definition.Parts != null && definition.Parts.Length > 0)
                 vehicle.Parts = definition.Parts;
+            vehicle.BuildPartStates(definition, beamToWorld);
 
             return vehicle;
+        }
+
+        /// <summary>
+        /// Convertit l'inventaire de pièces (2B) en pièces physiques suivies par
+        /// le solveur : indices de beams remappés vers le monde (les beams
+        /// invalides ignorés à la construction ne décalent pas les attaches).
+        /// </summary>
+        private void BuildPartStates(VehicleDefinition definition, int[] beamToWorld)
+        {
+            if (definition?.Parts == null || definition.Parts.Length == 0)
+                return;
+
+            var states = new System.Collections.Generic.List<SoftBodyPart>();
+            for (int i = 0; i < definition.Parts.Length; i++)
+            {
+                VehiclePartDefinition def = definition.Parts[i];
+                if (def == null || !def.Merged)
+                    continue;
+
+                int[] attach = MapBeamIndices(def.AttachBeams, beamToWorld);
+                int[] ownBeams = MapBeamIndices(def.Beams, beamToWorld);
+                int[] nodes = MapNodeIndices(def.Nodes, World.NodeCount);
+                if (attach.Length == 0 && nodes.Length == 0 && ownBeams.Length == 0)
+                    continue;
+
+                var state = new SoftBodyPart
+                {
+                    Id = def.Id,
+                    Category = def.Category,
+                    Nodes = nodes,
+                    Beams = ownBeams,
+                    AttachBeams = attach,
+                    DetachFraction = 0.5f,
+                };
+                states.Add(state);
+            }
+
+            PartStates = states.ToArray();
+            if (PartStates.Length > 0)
+                World.SetParts(PartStates);
+        }
+
+        private static int[] MapBeamIndices(int[] source, int[] beamToWorld)
+        {
+            if (source == null || source.Length == 0 || beamToWorld == null)
+                return Array.Empty<int>();
+
+            var mapped = new System.Collections.Generic.List<int>(source.Length);
+            for (int i = 0; i < source.Length; i++)
+            {
+                int index = source[i];
+                if (index < 0 || index >= beamToWorld.Length)
+                    continue;
+                int worldIndex = beamToWorld[index];
+                if (worldIndex < 0 || mapped.Contains(worldIndex))
+                    continue;
+                mapped.Add(worldIndex);
+            }
+            return mapped.ToArray();
+        }
+
+        private static int[] MapNodeIndices(int[] source, int nodeCount)
+        {
+            if (source == null || source.Length == 0)
+                return Array.Empty<int>();
+            var mapped = new System.Collections.Generic.List<int>(source.Length);
+            for (int i = 0; i < source.Length; i++)
+            {
+                int index = source[i];
+                if (index < 0 || index >= nodeCount || mapped.Contains(index))
+                    continue;
+                mapped.Add(index);
+            }
+            return mapped.ToArray();
         }
 
         public static SoftBodyVehicle CreatePrototype(Float3 center)

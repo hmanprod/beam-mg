@@ -1,0 +1,14 @@
+Copyright (c) 2026 Hmanprod. All rights reserved.
+
+Ce dépôt (code source, documentation, données et scènes de jeu) est publié à
+titre de vitrine technique et de démonstration. Aucune licence d'utilisation,
+de reproduction, de modification, de distribution ou d'exploitation
+commerciale n'est accordée sans autorisation écrite préalable du titulaire des
+droits.
+
+Les éléments tiers éventuellement présents restent soumis à leurs licences
+respectives, voir docs/CREDITS.md. Les assets BeamNG.drive ne sont pas
+distribués dans ce dépôt (lab local uniquement, voir docs/adr/0005-reference-lab.md).
+
+Ce fichier peut être remplacé par une licence open source (MIT, Apache-2.0...)
+sur décision explicite du titulaire des droits.

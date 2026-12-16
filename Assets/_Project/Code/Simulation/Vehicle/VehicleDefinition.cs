@@ -42,6 +42,19 @@ namespace BeamMG.Simulation.Vehicle
         /// <summary>Nom du groupe OBJ / sous-objet Unity portant cette pièce.</summary>
         public string MeshGroup;
         public string[] BreakGroups;
+
+        // --- 2B : propriété physique exportée par le convertisseur ---
+        /// <summary>Vrai si les nodes/beams JBeam de la pièce sont fusionnés dans la simulation.</summary>
+        public bool Merged;
+        /// <summary>Indices des nodes possédés par la pièce (0 = node partagé/châssis).</summary>
+        public int[] Nodes;
+        /// <summary>Indices des beams internes à la pièce (deux extrémités possédées).</summary>
+        public int[] Beams;
+        /// <summary>Indices des attaches cassables vers le reste du véhicule (ou beams fragiles d'une vitre).</summary>
+        public int[] AttachBeams;
+        public int NodeCount;
+        public int BeamCount;
+        public int AttachCount;
     }
 
     [Serializable]

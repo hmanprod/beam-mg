@@ -2,6 +2,7 @@ using System.Collections;
 using System.IO;
 using BeamMG.Runtime.Testing;
 using BeamMG.Runtime.Vehicle;
+using BeamMG.Simulation.SoftBody;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -49,6 +50,24 @@ namespace BeamMG.Tests.PlayMode
                 Assert.That(skinner.HasPart("kajzercolt_hood"), Is.True, "capot absent");
                 Assert.That(skinner.HasPart("kajzercolt_bumper_F_a"), Is.True, "pare-chocs avant absent");
                 Assert.That(skinner.HasPart("kajzercolt_exhaust"), Is.True, "échappement absent");
+
+                // 2B : pièces physiques fusionnées dans le solveur.
+                Assert.That(controller.Vehicle.HasSemanticParts, Is.True,
+                    "la Mistral doit exposer ses pièces sémantiques");
+                Assert.That(controller.Vehicle.PartStates.Length, Is.EqualTo(21));
+                Assert.That(controller.Vehicle.GetDetachedPartNames(), Is.Empty);
+                Assert.That(controller.Vehicle.GetShatteredPartNames(), Is.Empty);
+                SoftBodyPart hood = null;
+                for (int i = 0; i < controller.Vehicle.PartStates.Length; i++)
+                {
+                    if (controller.Vehicle.PartStates[i].Id == "kajzercolt_hood")
+                        hood = controller.Vehicle.PartStates[i];
+                }
+                Assert.That(hood, Is.Not.Null, "capot absent des pièces physiques");
+                Assert.That(hood.Nodes.Length, Is.EqualTo(24));
+                Assert.That(hood.AttachBeams.Length, Is.GreaterThan(20));
+                Assert.That(controller.Vehicle.World.NodeCount, Is.GreaterThan(300),
+                    "les nodes des pièces doivent être fusionnés dans le monde");
             }
 
             float startY = controller.Vehicle.Center.Y;
@@ -86,6 +105,7 @@ namespace BeamMG.Tests.PlayMode
             Assert.That(controller, Is.Not.Null);
             try
             {
+                GameAudio.Reset();
                 Assert.That(controller.AudioMuted, Is.False);
                 Assert.That(AudioListener.volume, Is.EqualTo(1f).Within(0.01f));
 
@@ -94,14 +114,19 @@ namespace BeamMG.Tests.PlayMode
                 Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f),
                     "le mute doit couper le volume global");
 
-                controller.ToggleMute();
-                Assert.That(controller.AudioMuted, Is.False);
-                Assert.That(AudioListener.volume, Is.EqualTo(1f).Within(0.01f),
-                    "le second toggle doit rétablir le son");
+                // Le mute masque le volume maître sans l'écraser : un volume
+                // réglé à 0,6 doit être restauré à 0,6 au démutage.
+                GameAudio.SetMuted(false);
+                GameAudio.SetMasterVolume(0.6f);
+                GameAudio.SetMuted(true);
+                Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f));
+                GameAudio.SetMuted(false);
+                Assert.That(AudioListener.volume, Is.EqualTo(0.6f).Within(0.01f),
+                    "le démutage doit restaurer le volume maître choisi");
             }
             finally
             {
-                AudioListener.volume = 1f;
+                GameAudio.Reset();
             }
         }
 

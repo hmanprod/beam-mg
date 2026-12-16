@@ -26,8 +26,8 @@ namespace BeamMG.Runtime.Vehicle
         public bool AutoSimulate = true;
         public bool ShowHud = true;
         public bool AudioEnabled = true;
-        /// <summary>Audio global coupé (AudioListener.volume = 0).</summary>
-        public bool AudioMuted { get; private set; }
+        /// <summary>Audio global coupé (état partagé GameAudio, conservé entre les scènes).</summary>
+        public bool AudioMuted => GameAudio.Muted;
         public IVehicleInputSource InputSource;
 
         [Header("Réglage visuel local")]
@@ -354,8 +354,7 @@ namespace BeamMG.Runtime.Vehicle
         /// <summary>Bascule le mute global (M ou bouton Select manette).</summary>
         public void ToggleMute()
         {
-            AudioMuted = !AudioMuted;
-            AudioListener.volume = AudioMuted ? 0f : 1f;
+            GameAudio.ToggleMute();
         }
 
         public void ResetToSpawn()
@@ -769,7 +768,33 @@ namespace BeamMG.Runtime.Vehicle
                 break;
             }
 
-            GUI.Box(new Rect(12f, 12f, 390f, 306f), "beam-mg — prototype");
+            string partsText = "Pièces : —";
+            if (Vehicle.PartStates.Length > 0)
+            {
+                int detachedCount = 0;
+                int shatteredCount = 0;
+                string lastBroken = null;
+                for (int i = 0; i < Vehicle.PartStates.Length; i++)
+                {
+                    SoftBodyPart part = Vehicle.PartStates[i];
+                    if (part.IsDetached)
+                    {
+                        detachedCount++;
+                        lastBroken = ShortPartName(part.Id);
+                    }
+                    else if (part.IsShattered)
+                    {
+                        shatteredCount++;
+                        lastBroken = ShortPartName(part.Id);
+                    }
+                }
+
+                partsText = $"Pièces : {Vehicle.PartStates.Length} suivies · {detachedCount} détachée(s) · {shatteredCount} brisée(s)";
+                if (lastBroken != null)
+                    partsText += $" · {lastBroken}";
+            }
+
+            GUI.Box(new Rect(12f, 12f, 390f, 326f), "beam-mg — prototype");
             GUI.Label(new Rect(24f, 38f, 366f, 20f), $"Vitesse : {speedKmh:0} km/h");
             GUI.Label(new Rect(24f, 58f, 366f, 20f), drivetrain);
             GUI.Label(new Rect(24f, 78f, 366f, 20f), $"Roues au sol : {grounded}/4");
@@ -806,6 +831,19 @@ namespace BeamMG.Runtime.Vehicle
             GUI.Label(new Rect(24f, 278f, 366f, 20f),
                 AudioMuted ? "Audio : MUET (M)" : "Audio : ON (M = mute)");
             GUI.color = previousColor;
+            GUI.Label(new Rect(24f, 298f, 366f, 20f), partsText);
+        }
+
+        private static string ShortPartName(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+                return "?";
+            string name = id.StartsWith("kajzercolt_", System.StringComparison.Ordinal)
+                ? id.Substring("kajzercolt_".Length)
+                : id;
+            if (name.EndsWith("_a", System.StringComparison.Ordinal) && name.Length > 2)
+                name = name.Substring(0, name.Length - 2);
+            return name;
         }
     }
 }

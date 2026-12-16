@@ -6,7 +6,7 @@ cassent et perdent des pièces.
 
 ## Statut
 
-**P1 — première scène jouable + Mistral local.** Projet Unity 6.7 (URP 17.7,
+**P1 — pièces 2A/2B + hygiène P0.** Projet Unity 6.7 (URP 17.7,
 Input System 6.7) avec solveur soft-body XPBD : 200 nodes / 1 312 beams à
 **1,76 ms/frame** (Burst). Véhicule prototype (75 nodes, 4 suspensions raycast)
 qui roule, accélère, freine et tourne. Intégration locale de la Mistral
@@ -25,7 +25,7 @@ Ackermann et répartition de freinage**.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, **Espace = frein
 à main**, **C = caméra libre autour de la voiture** (souris pour pivoter,
 défilement à deux doigts / molette pour zoomer, C à nouveau pour revenir),
-R = reset (répare aussi la voiture), **M = mute audio**. Boîte : Boîte : **T = Auto / Semi / Manu**,
+R = reset (répare aussi la voiture), **M = mute audio**. Boîte : **T = Auto / Semi / Manu**,
 **E/Q = monter/descendre** un rapport (et **Q/E à l'arrêt = marche arrière /
 1re**), **Maj = embrayage** (en manuelle : calage possible, redémarrage
 embrayage + gaz). Audio : **synthèse temps réel du moteur** (fréquence de tir, charge,
@@ -61,11 +61,12 @@ Le HUD affiche
 visuel**, ainsi que l'état des **dégâts** (beams cassés / déformés, %) et le
 **dernier choc** (origine mur/obstacle, sol ou véhicule, vitesse, position x/z)
 pour distinguer un vrai impact d'une déformation spontanée ; `R` répare.
-90 tests EditMode + 2 PlayMode verts. Le lab BeamNG local n'est pas versionné
+**Pièces 2B** : 21 pièces (pare-chocs, capot, malle, portes, ailes, rétroviseurs, optiques, échappement, vitres) ont leurs propres nodes/beams JBeam fusionnés dans la physique (343 nodes / 2 023 beams) et des attaches cassables ; à 50 % d'attaches rompues la pièce se détache, les vitres/optiques se brisent et disparaissent. Le mute est global (`GameAudio`) et survit aux changements de carte.
+104 tests EditMode + 7 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Les roues visuelles sont des pneus de **0,185 m** (175/70 R13) avec jante
 métallique, centrés sur leur **node d'ancrage** (elles suivent la déformation
-du passage de roue en cas de choc). Le mesh Mistral (45 sous-objets fusionnés en un seul) est skinné sur les nodes
+du passage de roue en cas de choc). Le mesh Mistral (**45 sous-objets skinnés séparément**, pièce par pièce) est skinné sur les nodes
 dans le repère rigide de la caisse (rotation/translation exactes, seule la
 déformation soft-body déforme le mesh : plus de caisse « chiffonnée » après un
 frein à main ou un tête-à-queue) ; le mesh est recentré horizontalement comme
@@ -144,6 +145,7 @@ docs/                # étude, ADR, crédits, maps
 
 ## Licence
 
-**À définir.** Aucun droit d'utilisation, de modification ou de redistribution
-n'est accordé pour l'instant. Les assets tiers (OSM, DEM, packs) conservent
+**Propriétaire (tous droits réservés)** — voir [`LICENSE`](LICENSE). Aucun droit
+d'utilisation, de modification ou de redistribution n'est accordé sans
+autorisation écrite préalable. Les assets tiers (OSM, DEM, packs) conservent
 leurs licences respectives — voir [`docs/CREDITS.md`](docs/CREDITS.md).

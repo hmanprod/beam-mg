@@ -235,7 +235,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   `VehicleScenarioRunner` (accélération, captures PNG, rapport JSON) + bascule
   de map `MapHub` (`MapHubPlayModeTests`).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (99 tests EditMode + 6 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (104 tests EditMode + 7 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -338,7 +338,7 @@ piloté par régime/charge/embrayage/rapports + grincement, roulement par surfac
 via `SurfaceZone`, vent, crash sur impact, craquement `BeamBroken`), **caméra
 libre via la touche C** (souris orbite, défilement 2 doigts/molette zoome, curseur
 verrouillé) et **MCP Unity CLI**
-validés (90 tests EditMode + 2 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+validés (104 tests EditMode + 7 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 roues visuelles 0,185 m + jante centrées sur le node d'ancrage (suivent les ailes
 déformées ; mesh ré-aligné horizontalement sur les nodes via `NodeSourceMean`),
 centre de roue rafraîchi après le pas solveur (supprime le retard visuel d'un pas :
@@ -362,7 +362,7 @@ d'impact, x/z) : après broad-phase des colliders, la Mistral tient
 applique les déplacements de nodes dans le repère rigide courant de la caisse
 (`Center`/`Forward`/`Up` : LBS invariant en rotation, vérifié en live après un
 spin à 215° sans déformation visuelle),
-fusionne les **45 sous-objets en un seul mesh** (17 matériaux en submeshes), le
+skinne les **45 sous-objets séparément** (un binding par pièce, 17 matériaux), le
 recale verticalement sur les nodes et met en cache les déplacements de nodes.
 Le grincement de pneus n'est déclenché qu'au-delà de la zone de pic
 (`|slipAngle| > 0.09 rad` ou patinage), pas en croisière. Aucun asset BeamNG n'est commité.
@@ -375,15 +375,22 @@ friction par surface sont opérationnels et vérifiés en live. **Circuit de tes
 des surfaces** : scène `SurfaceCircuit.unity` (« Pamela », tracé TORCS Palmela
 redessiné ×2, 2 844 m, 39 m de marge au sol) avec 4 secteurs (Asphalte → Humide
 → Gravier → Terre) et split-µ asphalte/terre sur les 124 m finaux ; `MapHub`
-(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 99 tests EditMode + 5 tests
-PlayMode verts (2026-12-15) ; `RoadMeshBuilder` corrigé (ligne droite et
+(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 104 tests EditMode + 7 tests
+PlayMode verts (2026-12-16) ; `RoadMeshBuilder` corrigé (ligne droite et
 connecteur de TestMap visibles). **Pièces (2A)** : OBJ régénéré avec groupes
 sémantiques par pièce (45 sous-objets : portes, capot, malle, pare-chocs, ailes,
 vitres, optiques, échappement, intérieur...) skinnés pièce par pièce
 (`VehicleMeshSkinner` sans fusion globale, compteurs de détachement agrégés,
 `VehiclePartCatalog`) ; inventaire `Parts[]` (90 pièces base_gx, catégories,
 breakGroups) dans la définition JSON ; disques de frein visuels dans les roues.
-Nodes/beams propres par pièce et ouvrants articulés en 2B/2C.
+**Pièces 2B** : 21 pièces (pare-chocs, capot, malle, portes, ailes, rétroviseurs,
+optiques, échappement, vitres) ont leurs propres nodes/beams fusionnés dans la
+physique (343 nodes / 2 023 beams, 195 nodes de pièces) et des attaches
+explicites (`AttachBeams`) ; à 50 % d'attaches rompues les restantes cèdent en
+chaîne (`SoftBodyWorld.UpdateParts`, `SoftBodyPart`), les vitres/optiques sans
+nodes propres se brisent et sont masquées. HUD : ligne « Pièces : N suivies ·
+X détachée(s) · Y brisée(s) ». Mute global partagé (`GameAudio`, survit à
+`MapHub.Travel()`). Ouvrants articulés (charnières) en 2C.
 
 ## 13. Références
 
