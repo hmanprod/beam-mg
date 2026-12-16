@@ -25,7 +25,7 @@ Ackermann et répartition de freinage**.
 Scène `Assets/_Project/Scenes/TestMap.unity` : WASD ou manette, **Espace = frein
 à main**, **C = caméra libre autour de la voiture** (souris pour pivoter,
 défilement à deux doigts / molette pour zoomer, C à nouveau pour revenir),
-R = reset (répare aussi la voiture). Boîte : **T = Auto / Semi / Manu**,
+R = reset (répare aussi la voiture), **M = mute audio**. Boîte : Boîte : **T = Auto / Semi / Manu**,
 **E/Q = monter/descendre** un rapport (et **Q/E à l'arrêt = marche arrière /
 1re**), **Maj = embrayage** (en manuelle : calage possible, redémarrage
 embrayage + gaz). Audio : **synthèse temps réel du moteur** (fréquence de tir, charge,

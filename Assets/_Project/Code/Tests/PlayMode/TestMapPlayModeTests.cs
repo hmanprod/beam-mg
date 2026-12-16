@@ -76,6 +76,36 @@ namespace BeamMG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ToggleMute_CutsAndRestoresMasterVolume()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+
+            VehicleController controller = GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            Assert.That(controller, Is.Not.Null);
+            try
+            {
+                Assert.That(controller.AudioMuted, Is.False);
+                Assert.That(AudioListener.volume, Is.EqualTo(1f).Within(0.01f));
+
+                controller.ToggleMute();
+                Assert.That(controller.AudioMuted, Is.True);
+                Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f),
+                    "le mute doit couper le volume global");
+
+                controller.ToggleMute();
+                Assert.That(controller.AudioMuted, Is.False);
+                Assert.That(AudioListener.volume, Is.EqualTo(1f).Within(0.01f),
+                    "le second toggle doit rétablir le son");
+            }
+            finally
+            {
+                AudioListener.volume = 1f;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ScenarioRunner_AcceleratesAndCaptures()
         {
             SceneManager.LoadScene("TestMap");

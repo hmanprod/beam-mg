@@ -235,7 +235,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   `VehicleScenarioRunner` (accélération, captures PNG, rapport JSON) + bascule
   de map `MapHub` (`MapHubPlayModeTests`).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (99 tests EditMode + 5 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (99 tests EditMode + 6 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run

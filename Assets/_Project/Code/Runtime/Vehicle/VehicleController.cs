@@ -26,6 +26,8 @@ namespace BeamMG.Runtime.Vehicle
         public bool AutoSimulate = true;
         public bool ShowHud = true;
         public bool AudioEnabled = true;
+        /// <summary>Audio global coupé (AudioListener.volume = 0).</summary>
+        public bool AudioMuted { get; private set; }
         public IVehicleInputSource InputSource;
 
         [Header("Réglage visuel local")]
@@ -316,6 +318,8 @@ namespace BeamMG.Runtime.Vehicle
                     Vehicle.Powertrain.CycleMode();
                 if (keyboard.rKey.wasPressedThisFrame)
                     ResetVehicle();
+                if (keyboard.mKey.wasPressedThisFrame)
+                    ToggleMute();
             }
 
             Gamepad gamepad = Gamepad.current;
@@ -336,6 +340,8 @@ namespace BeamMG.Runtime.Vehicle
                     Vehicle.Powertrain.CycleMode();
                 if (gamepad.buttonSouth.wasPressedThisFrame)
                     ResetVehicle();
+                if (gamepad.selectButton.wasPressedThisFrame)
+                    ToggleMute();
             }
 
             Vehicle.Throttle = Mathf.Clamp01(throttle);
@@ -343,6 +349,13 @@ namespace BeamMG.Runtime.Vehicle
             Vehicle.Handbrake = Mathf.Clamp01(handbrake);
             Vehicle.Steering = Mathf.Clamp(steer, -1f, 1f);
             Vehicle.Powertrain.ClutchPedal = Mathf.Clamp01(clutch);
+        }
+
+        /// <summary>Bascule le mute global (M ou bouton Select manette).</summary>
+        public void ToggleMute()
+        {
+            AudioMuted = !AudioMuted;
+            AudioListener.volume = AudioMuted ? 0f : 1f;
         }
 
         public void ResetToSpawn()
@@ -756,7 +769,7 @@ namespace BeamMG.Runtime.Vehicle
                 break;
             }
 
-            GUI.Box(new Rect(12f, 12f, 390f, 286f), "beam-mg — prototype");
+            GUI.Box(new Rect(12f, 12f, 390f, 306f), "beam-mg — prototype");
             GUI.Label(new Rect(24f, 38f, 366f, 20f), $"Vitesse : {speedKmh:0} km/h");
             GUI.Label(new Rect(24f, 58f, 366f, 20f), drivetrain);
             GUI.Label(new Rect(24f, 78f, 366f, 20f), $"Roues au sol : {grounded}/4");
@@ -774,7 +787,7 @@ namespace BeamMG.Runtime.Vehicle
 
             GUI.Label(new Rect(24f, 138f, 366f, 20f), _profilingText);
             GUI.Label(new Rect(24f, 158f, 366f, 20f),
-                "WASD / manette · Espace = frein à main · R = réparer/reset");
+                "WASD · Espace frein à main · R réparer · M mute");
             GUI.Label(new Rect(24f, 178f, 366f, 20f),
                 "C : caméra libre (souris = pivoter, 2 doigts = zoom)");
             GUI.Label(new Rect(24f, 198f, 366f, 20f),
@@ -787,6 +800,12 @@ namespace BeamMG.Runtime.Vehicle
             GUI.Label(new Rect(24f, 238f, 366f, 20f), impactText);
             GUI.color = previousColor;
             GUI.Label(new Rect(24f, 258f, 366f, 20f), surfaceText);
+            GUI.color = AudioMuted
+                ? new Color(1f, 0.55f, 0.4f)
+                : new Color(0.8f, 1f, 0.8f);
+            GUI.Label(new Rect(24f, 278f, 366f, 20f),
+                AudioMuted ? "Audio : MUET (M)" : "Audio : ON (M = mute)");
+            GUI.color = previousColor;
         }
     }
 }
