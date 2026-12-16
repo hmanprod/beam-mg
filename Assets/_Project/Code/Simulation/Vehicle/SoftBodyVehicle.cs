@@ -120,6 +120,24 @@ namespace BeamMG.Simulation.Vehicle
         public float MaxHandbrakeForce = 24000f;
         public float MaxSteerAngle = 0.5f;
 
+        // --- Aérodynamique (P2) : traînée et appui, appliqués aux nodes d'ancrage ---
+        public float AirDensity = 1.225f;
+        public float AeroDragCoefficient = 0.32f;
+        public float AeroFrontalArea = 2.1f;
+        public float AeroDownforceFront = 0f;
+        public float AeroDownforceRear = 0f;
+        /// <summary>Dernière traînée aérodynamique calculée (N), pour tests/HUD.</summary>
+        public float AeroDragForce { get; private set; }
+        /// <summary>Dernier appui aérodynamique total calculé (N).</summary>
+        public float AeroDownforce { get; private set; }
+
+        // --- Transitoire pneu (P2) : longueur de relaxation du glissement latéral ---
+        public float TireRelaxationLength = 0.35f;
+
+        // --- Couple de réaction moteur sur le châssis (P2) ---
+        public float EngineReactionTorqueScale = 0.35f;
+        public float LastEngineReactionTorque { get; private set; }
+
         private float _totalMass;
         private int _drivenWheelCount;
         private int _frontWheelCount;
@@ -143,6 +161,7 @@ namespace BeamMG.Simulation.Vehicle
             // (le broad-phase des colliders fait déjà l'essentiel du gain).
             World.Substeps = 6;
             World.Iterations = 4;
+            World.SubstepsReferenceDeltaTime = 1f / 60f;
             World.ProgressiveDetachment = true;
             // Fluage plastique modéré : une collision plie sans étirer la
             // caisse de façon irréaliste.
@@ -313,6 +332,11 @@ namespace BeamMG.Simulation.Vehicle
             Brake = 0f;
             Steering = 0f;
             Handbrake = 0f;
+            AeroDragForce = 0f;
+            AeroDownforce = 0f;
+            LastEngineReactionTorque = 0f;
+            for (int i = 0; i < Wheels.Length; i++)
+                Wheels[i].RelaxedSlipAngle = 0f;
             Powertrain.Reset();
             DifferentialLockTorque = 0f;
             RefreshWheelGeometry();
@@ -347,6 +371,8 @@ namespace BeamMG.Simulation.Vehicle
 
             Powertrain.Update(deltaTime, Throttle, Brake, drivenOmega);
             ComputeDifferentialTorques();
+            ApplyAero();
+            ApplyEngineReaction();
 
             UpdateSteeringAngles();
             SampleCompressions();
@@ -369,6 +395,80 @@ namespace BeamMG.Simulation.Vehicle
                 // ce qui la désaligne du passage de roue et de l'amortisseur
                 // en roulant (invisible à l'arrêt).
                 wheel.WorldPosition = ComputeWheelCenter(wheel, wheel.Compression);
+            }
+        }
+
+        /// <summary>
+        /// Traînée (0,5·ρ·Cd·S·v²) et appui aérodynamique (0,5·ρ·S·v²·(Clz_av +
+        /// Clz_ar)) répartis sur les nodes d'ancrage des roues. L'air est
+        /// supposé immobile.
+        /// </summary>
+        private void ApplyAero()
+        {
+            AeroDragForce = 0f;
+            AeroDownforce = 0f;
+            if (Wheels.Length == 0)
+                return;
+
+            Float3 velocity = Float3.Zero;
+            for (int i = 0; i < Wheels.Length; i++)
+                velocity += World.Nodes[Wheels[i].Anchor].Velocity;
+            velocity = velocity / Wheels.Length;
+
+            float speed = velocity.Magnitude;
+            if (speed < 0.01f)
+                return;
+
+            float q = 0.5f * AirDensity * speed * speed;
+            if (AeroDragCoefficient > 0f && AeroFrontalArea > 0f)
+            {
+                AeroDragForce = q * AeroDragCoefficient * AeroFrontalArea;
+                Float3 drag = velocity * (-AeroDragForce / speed);
+                Float3 perWheel = drag / Wheels.Length;
+                for (int i = 0; i < Wheels.Length; i++)
+                    World.AddForce(Wheels[i].Anchor, perWheel);
+            }
+
+            float liftCoefficient = AeroDownforceFront + AeroDownforceRear;
+            if (liftCoefficient > 0f && AeroFrontalArea > 0f)
+            {
+                AeroDownforce = q * AeroFrontalArea * liftCoefficient;
+                float frontShare = AeroDownforceFront / liftCoefficient;
+                for (int i = 0; i < Wheels.Length; i++)
+                {
+                    Wheel wheel = Wheels[i];
+                    int axleCount = wheel.IsFront ? _frontWheelCount : _rearWheelCount;
+                    if (axleCount <= 0)
+                        continue;
+                    float share = wheel.IsFront ? frontShare : 1f - frontShare;
+                    World.AddForce(wheel.Anchor, -Up * (AeroDownforce * share / axleCount));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Couple de réaction du groupe motopropulseur : les roues motrices
+        /// poussent la caisse vers l'avant, le châssis tangue donc en sens
+        /// inverse (nez haut à l'accélération, plongée au frein moteur).
+        /// Appliqué comme un couple de forces verticales aux essieux.
+        /// </summary>
+        private void ApplyEngineReaction()
+        {
+            LastEngineReactionTorque = 0f;
+            if (Wheels.Length < 4 || EngineReactionTorqueScale <= 0f)
+                return;
+
+            float axleTorque = Powertrain.WheelTorque;
+            if (MathF.Abs(axleTorque) < 1f)
+                return;
+
+            float reaction = axleTorque * EngineReactionTorqueScale;
+            LastEngineReactionTorque = reaction;
+            float forcePerWheel = reaction / MathF.Max(0.5f, _wheelbase) * 0.5f;
+            for (int i = 0; i < Wheels.Length; i++)
+            {
+                Wheel wheel = Wheels[i];
+                World.AddForce(wheel.Anchor, Up * (wheel.IsFront ? forcePerWheel : -forcePerWheel));
             }
         }
 
@@ -594,6 +694,7 @@ namespace BeamMG.Simulation.Vehicle
                 wheel.Compression = 0f;
                 wheel.NormalForce = 0f;
                 wheel.SlipAngle = 0f;
+                wheel.RelaxedSlipAngle = 0f;
                 wheel.SlipRatio = 0f;
                 wheel.WorldPosition = wheelCenter;
                 wheel.ContactNormal = Up;
@@ -678,6 +779,28 @@ namespace BeamMG.Simulation.Vehicle
                 wheel.AngularVelocity = longitudinalSpeed / radius;
 
             float wheelSurfaceSpeed = wheel.AngularVelocity * radius;
+            // Relaxation transitoire du pneu : l'angle de dérive filtré
+            // rejoint l'angle d'équilibre avec une constante de temps
+            // L / |v| (longueur de relaxation). À vitesse nulle le filtre se
+            // bloque sur la valeur précédente, sans effet (pas de force latérale).
+            float relaxLength = MathF.Max(0.02f, TireRelaxationLength);
+            float relaxRate = MathF.Abs(longitudinalSpeed) / relaxLength;
+            float relaxBlend = 1f - MathF.Exp(-relaxRate * deltaTime);
+            float slipAngleForTire;
+            if (relaxRate > 8f && relaxLength > 0.05f)
+            {
+                wheel.RelaxedSlipAngle += (slipAngle - wheel.RelaxedSlipAngle) * relaxBlend;
+                slipAngleForTire = wheel.RelaxedSlipAngle;
+            }
+            else
+            {
+                // Sous ~1,5 m/s la constante de temps L/v dépasse la période
+                // des oscillations de caisse : le filtre pomperait de l'énergie
+                // (tremblement au repos). On repasse à l'angle d'équilibre.
+                wheel.RelaxedSlipAngle = slipAngle;
+                slipAngleForTire = slipAngle;
+            }
+
             float slipRatio = (wheelSurfaceSpeed - longitudinalSpeed)
                               / Math.Max(1.5f, MathF.Abs(longitudinalSpeed));
             slipRatio = Clamp(slipRatio, -2f, 2f);
@@ -696,7 +819,7 @@ namespace BeamMG.Simulation.Vehicle
             TireForces tireForces = Tire.Evaluate(
                 normalForce,
                 slipRatio,
-                slipAngle,
+                slipAngleForTire,
                 wheel.Camber,
                 surfaceFriction);
             float longitudinalForce = tireForces.Longitudinal;
@@ -717,6 +840,15 @@ namespace BeamMG.Simulation.Vehicle
             // latérale, ce qui permet de faire pivoter la voiture.
             if (isRear && Handbrake > 0.01f)
                 lateralForce *= 1f - 0.65f * Handbrake;
+
+            // À très basse vitesse (arrêt, parking), l'angle de dérive
+            // atan2(vLat, |vLong| + 1) reste sensible aux vitesses latérales
+            // résiduelles et créerait un tremblement au repos : la force
+            // latérale s'éteint progressivement sous 0,8 m/s.
+            float horizontalSpeed = MathF.Sqrt(
+                longitudinalSpeed * longitudinalSpeed + lateralSpeed * lateralSpeed);
+            float lowSpeedGrip = Clamp(horizontalSpeed / 0.8f, 0f, 1f);
+            lateralForce *= lowSpeedGrip;
 
             float absScale = ComputeAbsScale(slipRatio);
             float appliedBrakeTorque =
@@ -984,6 +1116,14 @@ namespace BeamMG.Simulation.Vehicle
                 vehicle.BrakeBiasFront = definition.BrakeBiasFront;
             if (definition.AckermannFactor > 0f)
                 vehicle.AckermannFactor = definition.AckermannFactor;
+            if (definition.DragCoefficient > 0f)
+                vehicle.AeroDragCoefficient = definition.DragCoefficient;
+            if (definition.FrontalArea > 0f)
+                vehicle.AeroFrontalArea = definition.FrontalArea;
+            if (definition.DownforceFront > 0f)
+                vehicle.AeroDownforceFront = definition.DownforceFront;
+            if (definition.DownforceRear > 0f)
+                vehicle.AeroDownforceRear = definition.DownforceRear;
 
             vehicle.LsdSpeedStiffness = MathF.Max(0f, definition.DifferentialAntiSlip);
             vehicle.LsdTorqueRatio = Clamp(definition.DifferentialAntiSlipTorque, 0f, 1f);

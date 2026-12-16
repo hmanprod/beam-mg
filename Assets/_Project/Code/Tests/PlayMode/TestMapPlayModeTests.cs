@@ -3,6 +3,7 @@ using System.IO;
 using BeamMG.Runtime.Testing;
 using BeamMG.Runtime.Vehicle;
 using BeamMG.Simulation.SoftBody;
+using BeamMG.Simulation.Vehicle;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -174,6 +175,58 @@ namespace BeamMG.Tests.PlayMode
                 Assert.That(File.Exists(runner.LastReport.Screenshots[i]), Is.True);
 
             Assert.That(File.Exists(Path.Combine(output, "report.json")), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Mistral_AtRest_StaysStill_NoJitter()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.2f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            controller.InputEnabled = false;
+            controller.AutoSimulate = false;
+            SoftBodyVehicle vehicle = controller.Vehicle;
+            vehicle.Throttle = 0f;
+            vehicle.Brake = 1f;
+
+            // Laisse le châssis se poser, frein serré (pas de creeping BVA).
+            for (int i = 0; i < 150; i++)
+                vehicle.Step(1f / 60f);
+
+            BeamMG.Simulation.Float3 start = vehicle.Center;
+            float maxVertical = 0f;
+            float maxHorizontal = 0f;
+            for (int i = 0; i < 180; i++)
+            {
+                vehicle.Step(1f / 60f);
+                BeamMG.Simulation.Float3 c = vehicle.Center;
+                maxVertical = Mathf.Max(maxVertical, Mathf.Abs(c.Y - start.Y));
+                float dx = c.X - start.X;
+                float dz = c.Z - start.Z;
+                maxHorizontal = Mathf.Max(maxHorizontal, Mathf.Sqrt(dx * dx + dz * dz));
+            }
+
+            try
+            {
+                Assert.That(vehicle.Center.IsFinite, Is.True);
+                Assert.That(maxVertical, Is.LessThan(0.01f),
+                    $"oscillation verticale au repos : {maxVertical * 1000f:0.0} mm");
+                Assert.That(maxHorizontal, Is.LessThan(0.05f),
+                    $"dérive horizontale au repos : {maxHorizontal * 1000f:0.0} mm");
+            }
+            finally
+            {
+                vehicle.Brake = 0f;
+                controller.InputEnabled = true;
+                controller.AutoSimulate = true;
+            }
         }
     }
 }

@@ -74,6 +74,13 @@ namespace BeamMG.Simulation.SoftBody
         public float MaxPosition = 10000f;
         public int Substeps = 12;
         public int Iterations = 8;
+        /// <summary>
+        /// Pas de temps de référence pour Substeps (0 = nombre fixe par appel).
+        /// Si renseigné (1/60 pour les véhicules), le nombre de sous-pas est
+        /// proportionnel à deltaTime afin que le pas interne reste constant :
+        /// un appel à 1/120 fait moitié moins de sous-pas qu'à 1/60.
+        /// </summary>
+        public float SubstepsReferenceDeltaTime;
 
         /// <summary>
         /// Vitesse normale minimale (m/s) d'un contact de node (mur, sol,
@@ -601,6 +608,11 @@ namespace BeamMG.Simulation.SoftBody
                 return;
 
             int substeps = Math.Max(1, Substeps);
+            if (SubstepsReferenceDeltaTime > 1e-5f)
+            {
+                substeps = Math.Max(1, (int)MathF.Round(
+                    Substeps * deltaTime / SubstepsReferenceDeltaTime));
+            }
             float dt = deltaTime / substeps;
 
             Array.Clear(_grounded, 0, _nodeCount);

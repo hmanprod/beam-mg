@@ -21,6 +21,12 @@ namespace BeamMG.Simulation.Vehicle
         public float BrakeBiasFront;
         public float AckermannFactor;
 
+        // Aérodynamique (0 = valeurs par défaut du véhicule : Cd 0,32 / 2,1 m²).
+        public float DragCoefficient;
+        public float FrontalArea;
+        public float DownforceFront;
+        public float DownforceRear;
+
         // Différentiel : 0 partout = ouvert (répartition égale).
         public float DifferentialAntiSlip;
         public float DifferentialAntiSlipTorque;

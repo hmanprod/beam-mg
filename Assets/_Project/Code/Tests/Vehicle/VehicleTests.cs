@@ -59,7 +59,9 @@ namespace BeamMG.Tests.Vehicle
             float dirt = BrakingDistance(SurfaceFrictionDirt);
             float wet = BrakingDistance(SurfaceFrictionWet);
 
-            Assert.That(gravel, Is.GreaterThan(asphalt + 0.5f),
+            // Seuil recalibré après l'ajout de la traînée aérodynamique (P2),
+            // qui raccourcit davantage le freinage sur sol glissant (plus long).
+            Assert.That(gravel, Is.GreaterThan(asphalt + 0.4f),
                 "le gravier doit freiner plus long que l'asphalte");
             Assert.That(dirt, Is.GreaterThan(gravel),
                 "la terre doit freiner plus long que le gravier");

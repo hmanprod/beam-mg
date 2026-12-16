@@ -14,6 +14,8 @@ namespace BeamMG.Simulation.Vehicle
         public float Compression;
         public float NormalForce;
         public float SlipAngle;
+        /// <summary>Angle de dérive filtré par la longueur de relaxation (rad).</summary>
+        public float RelaxedSlipAngle;
         public float SlipRatio;
         public float SpinAngle;
         public float AngularVelocity;

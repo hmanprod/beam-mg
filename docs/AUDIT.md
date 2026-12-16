@@ -321,6 +321,24 @@ l'art pass.
 - Skinner : masque les sous-objets brisés (`RefreshPartVisibility`) ; les pièces
   détachées restent rendues par leurs nodes.
 
+### P2 — noyau fait
+- Aéro : traînée 0,5·ρ·Cd·S·v² et appui avant/arrière répartis sur les nodes
+  d'ancrage (`SoftBodyVehicle.ApplyAero`, champs `DragCoefficient`/`FrontalArea`/
+  `DownforceFront`/`DownforceRear` dans la définition ; Mistral : Cd 0,32,
+  S 2,1 m², Clz 0,05/0,10).
+- Couple de réaction moteur sur le châssis (`ApplyEngineReaction`, échelle 0,35).
+- Relaxation transitoire du pneu (`Wheel.RelaxedSlipAngle`, longueur 0,35 m,
+  contournée sous ~1,4 m/s pour ne pas pomper d'énergie au repos) + extinction
+  de la force latérale sous 0,8 m/s.
+- Sous-pas proportionnels au pas de temps (`SubstepsReferenceDeltaTime = 1/60`)
+  : 1/120 → 4 sous-pas au lieu de 8 (invariance au pas).
+- Validation : `DrivingRealismTests` (8 tests : traînée en v², coast-down,
+  appui, réaction moteur, relaxation, freinage par surface, repos borné,
+  invariance au pas) + `Mistral_AtRest_StaysStill_NoJitter` (PlayMode).
+- Recalibrage : seuil gravier/asphalte 0,5 → 0,4 m (la traînée raccourcit
+  davantage le freinage sur sol glissant). Limite connue : le prototype
+  caisse-boîte oscille encore légèrement au repos (pas la Mistral).
+
 ### P0/P1 restant
 - 2B : débris autonomes poolés + budget, libération des bindings, mesure perf
   (la Mistral à 343 nodes / 2 023 beams mesure ~10,6 ms/pas en managé dans
@@ -329,6 +347,7 @@ l'art pass.
   visuelle de crash.
 - 2C : charnières/limites (portes, capot, malle), roues/jantes/disques/étriers
   détachables, matériaux URP avec textures, coût 45 meshes.
-- P2 : contacts continus, relaxation pneu, aéro, couple de réaction, validation
-  ISO.
+- P2 restant : contacts véhicule-véhicule continus (swept/broad-phase), scénario
+  skidpad ISO 4138 chiffré (rayon vs vitesse), step steer ISO 7401 et double
+  changement de voie ISO 3888-1 en tests dédiés, Burst runtime.
 - P3 : Gameplay, UI Toolkit, AudioMixer, sauvegarde, chargement asynchrone, art.

@@ -62,7 +62,7 @@ visuel**, ainsi que l'état des **dégâts** (beams cassés / déformés, %) et 
 **dernier choc** (origine mur/obstacle, sol ou véhicule, vitesse, position x/z)
 pour distinguer un vrai impact d'une déformation spontanée ; `R` répare.
 **Pièces 2B** : 21 pièces (pare-chocs, capot, malle, portes, ailes, rétroviseurs, optiques, échappement, vitres) ont leurs propres nodes/beams JBeam fusionnés dans la physique (343 nodes / 2 023 beams) et des attaches cassables ; à 50 % d'attaches rompues la pièce se détache, les vitres/optiques se brisent et disparaissent. Le mute est global (`GameAudio`) et survit aux changements de carte.
-104 tests EditMode + 7 PlayMode verts. Le lab BeamNG local n'est pas versionné
+112 tests EditMode + 8 PlayMode verts. Le lab BeamNG local n'est pas versionné
 (ADR 0005) ; sans lui, le jeu retombe sur le prototype.
 Les roues visuelles sont des pneus de **0,185 m** (175/70 R13) avec jante
 métallique, centrés sur leur **node d'ancrage** (elles suivent la déformation
