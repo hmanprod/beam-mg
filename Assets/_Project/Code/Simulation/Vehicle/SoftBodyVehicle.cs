@@ -15,6 +15,9 @@ namespace BeamMG.Simulation.Vehicle
         public readonly Wheel[] Wheels;
         public readonly Powertrain Powertrain;
 
+        /// <summary>Inventaire des pièces du véhicule (métadonnées 2A ; vide pour le prototype).</summary>
+        public VehiclePartDefinition[] Parts = Array.Empty<VehiclePartDefinition>();
+
         public Float3 Forward = new Float3(0f, 0f, 1f);
         public Float3 Right = new Float3(1f, 0f, 0f);
         public Float3 Up = new Float3(0f, 1f, 0f);
@@ -951,6 +954,8 @@ namespace BeamMG.Simulation.Vehicle
                 vehicle.LsdMaxLockTorque = definition.DifferentialMaxLockTorque;
 
             vehicle.Powertrain.SetMode(definition.TransmissionMode);
+            if (definition.Parts != null && definition.Parts.Length > 0)
+                vehicle.Parts = definition.Parts;
 
             return vehicle;
         }

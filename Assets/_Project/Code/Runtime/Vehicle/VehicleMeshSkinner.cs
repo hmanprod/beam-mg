@@ -9,10 +9,12 @@ using UnityEngine.Rendering;
 namespace BeamMG.Runtime.Vehicle
 {
     /// <summary>
-    /// Skinne le mesh de caisse sur les nodes soft-body.
-    /// Les 45 sous-objets du modèle importé sont fusionnés en un seul mesh
-    /// (submeshes par matériau) : une seule mise à jour de vertices par frame
-    /// au lieu de 45, et un seul recalcul de normales périodique.
+    /// Skinne le mesh de caisse sur les nodes soft-body, pièce par pièce :
+    /// chaque sous-objet du modèle importé (porte, capot, pare-chocs,
+    /// vitres, optiques, échappement...) devient un binding skinné sur ses
+    /// nodes les plus proches, dans le repère rigide de la caisse. Les
+    /// détachements sont calculés par pièce (composantes du graphe de beams),
+    /// les triangles inter-composantes sont masqués pièce par pièce.
     /// </summary>
     public sealed class VehicleMeshSkinner : MonoBehaviour
     {
@@ -75,12 +77,6 @@ namespace BeamMG.Runtime.Vehicle
             if (filters.Length == 0)
                 return;
 
-            var vertices = new List<Vector3>();
-            var normals = new List<Vector3>();
-            var uvs = new List<Vector2>();
-            var materials = new List<Material>();
-            var triangles = new List<List<int>>();
-
             Matrix4x4 worldToRoot = transform.worldToLocalMatrix;
 
             // Pose de référence (au repos) pour le skinning : les nodes et les
@@ -107,60 +103,37 @@ namespace BeamMG.Runtime.Vehicle
             for (int i = 0; i < world.NodeCount; i++)
                 _nodeBodyRest[i] = restInverse * (_nodeRest[i] - _restCenter);
 
+            // Premier passage : positions au repos de chaque pièce dans l'espace
+            // racine, et bornes Y globales pour le recalage vertical commun.
+            var partVertices = new List<Vector3[]>();
+            var partFilters = new List<MeshFilter>();
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+            int totalVertices = 0;
+
             for (int f = 0; f < filters.Length; f++)
             {
                 MeshFilter filter = filters[f];
-                if (filter == null)
+                if (filter == null || filter.sharedMesh == null ||
+                    filter.sharedMesh.vertexCount == 0)
                     continue;
-
-                Mesh source = filter.sharedMesh;
-                if (source == null || source.vertexCount == 0)
-                    continue;
-
-                MeshRenderer sourceRenderer = filter.GetComponent<MeshRenderer>();
-                Material[] sourceMaterials = sourceRenderer != null
-                    ? sourceRenderer.sharedMaterials
-                    : null;
 
                 Matrix4x4 toRoot = worldToRoot * filter.transform.localToWorldMatrix;
-                Vector3[] sourceVertices = source.vertices;
-                Vector3[] sourceNormals = source.normals;
-                Vector2[] sourceUvs = source.uv;
-                bool hasNormals = sourceNormals.Length == sourceVertices.Length;
-                bool hasUvs = sourceUvs.Length == sourceVertices.Length;
-
-                int baseVertex = vertices.Count;
-
+                Vector3[] sourceVertices = filter.sharedMesh.vertices;
+                var local = new Vector3[sourceVertices.Length];
                 for (int v = 0; v < sourceVertices.Length; v++)
                 {
-                    vertices.Add(toRoot.MultiplyPoint3x4(sourceVertices[v]));
-                    normals.Add(hasNormals
-                        ? toRoot.MultiplyVector(sourceNormals[v]).normalized
-                        : Vector3.up);
-                    uvs.Add(hasUvs ? sourceUvs[v] : Vector2.zero);
+                    local[v] = toRoot.MultiplyPoint3x4(sourceVertices[v]);
+                    if (local[v].y < minY) minY = local[v].y;
+                    if (local[v].y > maxY) maxY = local[v].y;
                 }
 
-                int subMeshCount = source.subMeshCount;
-                for (int sub = 0; sub < subMeshCount; sub++)
-                {
-                    Material material = sourceMaterials != null &&
-                                         sub < sourceMaterials.Length
-                        ? sourceMaterials[sub]
-                        : null;
-
-                    if (material == null)
-                        continue;
-
-                    int materialIndex = FindOrAddMaterial(materials, triangles, material);
-                    int[] sourceTriangles = source.GetTriangles(sub);
-                    List<int> target = triangles[materialIndex];
-
-                    for (int t = 0; t < sourceTriangles.Length; t++)
-                        target.Add(baseVertex + sourceTriangles[t]);
-                }
+                partVertices.Add(local);
+                partFilters.Add(filter);
+                totalVertices += local.Length;
             }
 
-            if (vertices.Count == 0 || materials.Count == 0)
+            if (partFilters.Count == 0)
                 return;
 
             // Les nodes physiques ont été recentrés en soustrayant la moyenne
@@ -170,28 +143,10 @@ namespace BeamMG.Runtime.Vehicle
             Vector3 sourceMean = Vehicle != null
                 ? ToVector3(Vehicle.NodeSourceMean)
                 : Vector3.zero;
-            if (Mathf.Abs(sourceMean.x) > 1e-5f || Mathf.Abs(sourceMean.z) > 1e-5f)
-            {
-                for (int v = 0; v < vertices.Count; v++)
-                {
-                    Vector3 vertex = vertices[v];
-                    vertex.x -= sourceMean.x;
-                    vertex.z -= sourceMean.z;
-                    vertices[v] = vertex;
-                }
-            }
 
             // Aligner le mesh sur le centre vertical des nodes : la géométrie
             // physique est centrée sur le châssis, alors que l'OBJ a son origine
             // au sol. Sans ce recalage, la caisse flottait au-dessus des roues.
-            float minY = float.MaxValue;
-            float maxY = float.MinValue;
-            for (int v = 0; v < vertices.Count; v++)
-            {
-                minY = Mathf.Min(minY, vertices[v].y);
-                maxY = Mathf.Max(maxY, vertices[v].y);
-            }
-
             Vector3 nodeMin = _nodeRest[0];
             Vector3 nodeMax = _nodeRest[0];
             for (int n = 1; n < _nodeRest.Length; n++)
@@ -202,105 +157,139 @@ namespace BeamMG.Runtime.Vehicle
 
             Vector3 nodeCenterLocal = worldToRoot.MultiplyPoint3x4((nodeMin + nodeMax) * 0.5f);
             float verticalOffset = nodeCenterLocal.y - (minY + maxY) * 0.5f;
-            if (Mathf.Abs(verticalOffset) > 1e-4f)
-            {
-                for (int v = 0; v < vertices.Count; v++)
-                {
-                    Vector3 vertex = vertices[v];
-                    vertex.y += verticalOffset;
-                    vertices[v] = vertex;
-                }
-            }
-
-            var mesh = new Mesh
-            {
-                name = "MistralSkinned",
-                indexFormat = vertices.Count > 65000
-                    ? IndexFormat.UInt32
-                    : IndexFormat.UInt16,
-            };
-            mesh.MarkDynamic();
-            mesh.SetVertices(vertices);
-            mesh.SetNormals(normals);
-            mesh.SetUVs(0, uvs);
-            mesh.subMeshCount = materials.Count;
-
-            for (int i = 0; i < materials.Count; i++)
-                mesh.SetTriangles(triangles[i], i, false);
-
-            mesh.RecalculateBounds();
-
-            var skinnedObject = new GameObject("SkinnedBody");
-            skinnedObject.transform.SetParent(transform, false);
-
-            var skinnedFilter = skinnedObject.AddComponent<MeshFilter>();
-            skinnedFilter.sharedMesh = mesh;
-
-            var skinnedRenderer = skinnedObject.AddComponent<MeshRenderer>();
-            skinnedRenderer.sharedMaterials = materials.ToArray();
-
-            var localVertices = vertices.ToArray();
-            var restWorld = new Vector3[localVertices.Length];
-            for (int v = 0; v < localVertices.Length; v++)
-                restWorld[v] = transform.TransformPoint(localVertices[v]);
 
             int influences = Mathf.Clamp(MaxInfluences, 1, 8);
-            var indices = new int[localVertices.Length][];
-            var weights = new float[localVertices.Length][];
 
-            for (int v = 0; v < localVertices.Length; v++)
-                FindNearestNodes(restWorld[v], influences, out indices[v], out weights[v]);
-
-            var subMeshTriangles = new int[materials.Count][];
-            for (int i = 0; i < materials.Count; i++)
-                subMeshTriangles[i] = triangles[i].ToArray();
-
-            var restBody = new Vector3[restWorld.Length];
-            for (int v = 0; v < restWorld.Length; v++)
-                restBody[v] = restInverse * (restWorld[v] - _restCenter);
-
-            var binding = new MeshBinding
+            for (int p = 0; p < partFilters.Count; p++)
             {
-                Mesh = mesh,
-                RestBody = restBody,
-                Indices = indices,
-                Weights = weights,
-                Vertices = new Vector3[localVertices.Length],
-                SubMeshTriangles = subMeshTriangles,
-                VertexPart = new int[localVertices.Length],
-            };
-            _bindings.Add(binding);
+                MeshFilter filter = partFilters[p];
+                Mesh source = filter.sharedMesh;
+                Vector3[] localVertices = partVertices[p];
+
+                for (int v = 0; v < localVertices.Length; v++)
+                {
+                    localVertices[v].x -= sourceMean.x;
+                    localVertices[v].z -= sourceMean.z;
+                    localVertices[v].y += verticalOffset;
+                }
+
+                var mesh = new Mesh
+                {
+                    name = filter.gameObject.name,
+                    indexFormat = localVertices.Length > 65000
+                        ? IndexFormat.UInt32
+                        : IndexFormat.UInt16,
+                };
+                mesh.MarkDynamic();
+                mesh.SetVertices(localVertices);
+                if (source.normals != null && source.normals.Length == localVertices.Length)
+                    mesh.SetNormals(source.normals);
+                if (source.uv != null && source.uv.Length == localVertices.Length)
+                    mesh.SetUVs(0, source.uv);
+                mesh.subMeshCount = source.subMeshCount;
+
+                var subMeshTriangles = new int[source.subMeshCount][];
+                for (int sub = 0; sub < source.subMeshCount; sub++)
+                {
+                    subMeshTriangles[sub] = source.GetTriangles(sub);
+                    mesh.SetTriangles(subMeshTriangles[sub], sub, false);
+                }
+
+                mesh.RecalculateBounds();
+
+                // On garde le GameObject et ses matériaux d'origine : seul le
+                // mesh partagé est remplacé par sa copie skinnable.
+                filter.sharedMesh = mesh;
+
+                var restWorld = new Vector3[localVertices.Length];
+                for (int v = 0; v < localVertices.Length; v++)
+                    restWorld[v] = transform.TransformPoint(localVertices[v]);
+
+                var indices = new int[localVertices.Length][];
+                var weights = new float[localVertices.Length][];
+                for (int v = 0; v < localVertices.Length; v++)
+                    FindNearestNodes(restWorld[v], influences, out indices[v], out weights[v]);
+
+                var restBody = new Vector3[restWorld.Length];
+                for (int v = 0; v < restWorld.Length; v++)
+                    restBody[v] = restInverse * (restWorld[v] - _restCenter);
+
+                string partName = filter.gameObject.name;
+                _bindings.Add(new MeshBinding
+                {
+                    Mesh = mesh,
+                    PartName = partName,
+                    Category = VehiclePartCatalog.CategoryFor(partName),
+                    RestBody = restBody,
+                    Indices = indices,
+                    Weights = weights,
+                    Vertices = new Vector3[localVertices.Length],
+                    SubMeshTriangles = subMeshTriangles,
+                    VertexPart = new int[localVertices.Length],
+                });
+            }
 
             _partition.Recompute(world);
             _processedBrokenBeams = world.BrokenBeamCount;
             for (int i = 0; i < _bindings.Count; i++)
                 UpdateDetachedTopology(_bindings[i], rebuildTriangles: false);
+            RefreshDetachedTotals();
 
-            _vertexCount = localVertices.Length;
-
-            // Les sous-objets d'origine ne servent plus : le mesh combiné les
-            // remplace. On garde le GameObject "MistralModel" parent.
-            for (int f = 0; f < filters.Length; f++)
-            {
-                if (filters[f] != null)
-                    Destroy(filters[f].gameObject);
-            }
+            _vertexCount = totalVertices;
         }
 
-        private static int FindOrAddMaterial(
-            List<Material> materials,
-            List<List<int>> triangles,
-            Material material)
+        /// <summary>Nombre de pièces skinnées (une par sous-objet du modèle).</summary>
+        public int PartCount => _bindings.Count;
+
+        /// <summary>Noms des pièces skinnées (noms des sous-objets du modèle).</summary>
+        public string[] GetPartNames()
         {
-            for (int i = 0; i < materials.Count; i++)
+            var names = new string[_bindings.Count];
+            for (int i = 0; i < _bindings.Count; i++)
+                names[i] = _bindings[i].PartName;
+            return names;
+        }
+
+        /// <summary>Catégorie d'une pièce par son nom (Door, Hood, Bumper, ...).</summary>
+        public bool HasPart(string partName)
+        {
+            for (int i = 0; i < _bindings.Count; i++)
             {
-                if (ReferenceEquals(materials[i], material))
-                    return i;
+                if (string.Equals(_bindings[i].PartName, partName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Noms des pièces actuellement détachées du châssis principal.</summary>
+        public string[] GetDetachedPartNames()
+        {
+            var names = new List<string>();
+            for (int i = 0; i < _bindings.Count; i++)
+            {
+                if (_bindings[i].DetachedVertexCount > 0)
+                    names.Add(_bindings[i].PartName);
+            }
+            return names.ToArray();
+        }
+
+        private void RefreshDetachedTotals()
+        {
+            var components = new HashSet<int>();
+            int vertices = 0;
+            for (int i = 0; i < _bindings.Count; i++)
+            {
+                MeshBinding binding = _bindings[i];
+                vertices += binding.DetachedVertexCount;
+                if (binding.DetachedComponents != null)
+                {
+                    foreach (int component in binding.DetachedComponents)
+                        components.Add(component);
+                }
             }
 
-            materials.Add(material);
-            triangles.Add(new List<int>());
-            return materials.Count - 1;
+            DetachedPieceCount = components.Count;
+            DetachedVertexCount = vertices;
         }
 
         private void UpdateDetachedTopology(MeshBinding binding, bool rebuildTriangles)
@@ -358,8 +347,8 @@ namespace BeamMG.Runtime.Vehicle
                 }
             }
 
-            DetachedPieceCount = detachedComponents.Count;
-            DetachedVertexCount = detachedVertices;
+            binding.DetachedComponents = detachedComponents;
+            binding.DetachedVertexCount = detachedVertices;
 
             if (!rebuildTriangles)
                 return;
@@ -428,6 +417,7 @@ namespace BeamMG.Runtime.Vehicle
                 _partition.Recompute(World);
                 for (int b = 0; b < _bindings.Count; b++)
                     UpdateDetachedTopology(_bindings[b], rebuildTriangles: true);
+                RefreshDetachedTotals();
             }
 
             Quaternion inverseRotation = Quaternion.Inverse(rotation);
@@ -549,6 +539,10 @@ namespace BeamMG.Runtime.Vehicle
         private sealed class MeshBinding
         {
             public Mesh Mesh;
+            public string PartName;
+            public string Category;
+            public HashSet<int> DetachedComponents;
+            public int DetachedVertexCount;
             public Vector3[] RestBody;
             public int[][] Indices;
             public float[][] Weights;

@@ -35,6 +35,22 @@ namespace BeamMG.Tests.PlayMode
                 ? "Modèle Mistral local chargé"
                 : "Visuel prototype (aucun asset local Mistral)");
 
+            // 2A : skinning par pièce (portes, capot, pare-chocs...) quand le
+            // modèle local est présent.
+            if (model != null)
+            {
+                VehicleMeshSkinner skinner =
+                    controller.GetComponentInChildren<VehicleMeshSkinner>(true);
+                Assert.That(skinner, Is.Not.Null, "skinner par pièce absent");
+                Assert.That(skinner.IsInitialized, Is.True);
+                Assert.That(skinner.PartCount, Is.GreaterThan(10),
+                    "le skinner doit exposer les pièces comme bindings séparés");
+                Assert.That(skinner.HasPart("kajzercolt_door_L"), Is.True, "porte gauche absente");
+                Assert.That(skinner.HasPart("kajzercolt_hood"), Is.True, "capot absent");
+                Assert.That(skinner.HasPart("kajzercolt_bumper_F_a"), Is.True, "pare-chocs avant absent");
+                Assert.That(skinner.HasPart("kajzercolt_exhaust"), Is.True, "échappement absent");
+            }
+
             float startY = controller.Vehicle.Center.Y;
             yield return new WaitForSeconds(1.0f);
 

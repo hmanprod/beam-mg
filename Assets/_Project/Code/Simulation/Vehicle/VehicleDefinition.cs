@@ -28,6 +28,20 @@ namespace BeamMG.Simulation.Vehicle
         public float DifferentialPreload;
         public float DifferentialMaxLockTorque;
         public TransmissionMode TransmissionMode;
+
+        // Inventaire des pièces (étape 2A : métadonnées visuelles ;
+        // nodes/beams propres par pièce aux étapes 2B/2C).
+        public VehiclePartDefinition[] Parts;
+    }
+
+    [Serializable]
+    public sealed class VehiclePartDefinition
+    {
+        public string Id;
+        public string Category;
+        /// <summary>Nom du groupe OBJ / sous-objet Unity portant cette pièce.</summary>
+        public string MeshGroup;
+        public string[] BreakGroups;
     }
 
     [Serializable]

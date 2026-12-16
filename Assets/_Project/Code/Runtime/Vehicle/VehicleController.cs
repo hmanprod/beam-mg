@@ -39,6 +39,7 @@ namespace BeamMG.Runtime.Vehicle
         private Material _chassisMaterial;
         private Material _wheelMaterial;
         private Material _rimMaterial;
+        private Material _discMaterial;
         private GameObject _modelInstance;
         private Transform _modelRoot;
         private VehicleMeshSkinner _meshSkinner;
@@ -99,6 +100,7 @@ namespace BeamMG.Runtime.Vehicle
             _chassisMaterial = CreateMaterial(new Color(0.75f, 0.18f, 0.12f));
             _wheelMaterial = CreateMaterial(new Color(0.045f, 0.045f, 0.05f));
             _rimMaterial = CreateMaterial(new Color(0.62f, 0.63f, 0.66f));
+            _discMaterial = CreateMaterial(new Color(0.38f, 0.39f, 0.41f));
 
             ChassisVisual = CreateChassisVisual();
             WheelVisuals = new Transform[vehicle.Wheels.Length];
@@ -627,6 +629,19 @@ namespace BeamMG.Runtime.Vehicle
             rimObject.transform.localScale = new Vector3(0.66f, 1.04f, 0.66f);
             RemoveCollider(rimObject);
             rimObject.GetComponent<MeshRenderer>().sharedMaterial = _rimMaterial;
+
+            // Disque de frein : tourne avec la roue, décalé vers l'intérieur
+            // (le signe suit le côté : l'axe local Y de la roue pointe vers +X
+            // monde, donc intérieur = -Y à droite, +Y à gauche).
+            GameObject discObject = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            discObject.name = "BrakeDisc";
+            discObject.transform.SetParent(wheelObject.transform, false);
+            discObject.transform.localPosition = new Vector3(
+                0f, wheel.IsLeft ? 0.45f : -0.45f, 0f);
+            discObject.transform.localRotation = Quaternion.identity;
+            discObject.transform.localScale = new Vector3(0.63f, 0.12f, 0.63f);
+            RemoveCollider(discObject);
+            discObject.GetComponent<MeshRenderer>().sharedMaterial = _discMaterial;
             return wheelObject.transform;
         }
 
