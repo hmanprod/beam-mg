@@ -253,6 +253,61 @@ namespace BeamMG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Mistral_TailgateGlass_HasVisualBindingAndShatters()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            controller.InputEnabled = false;
+            SoftBodyVehicle vehicle = controller.Vehicle;
+            try
+            {
+                VehicleMeshSkinner skinner =
+                    controller.GetComponentInChildren<VehicleMeshSkinner>();
+                Assert.That(skinner, Is.Not.Null);
+                Assert.That(skinner.HasPart("kajzercolt_tailgate_glass"), Is.True,
+                    "la vitre de malle doit être présente dans le modèle visuel (alias tailgateglass)");
+                Assert.That(skinner.PartCount, Is.GreaterThanOrEqualTo(53),
+                    "le modèle doit inclure les finitions extérieures (sidetrim, badges, essuie-glace, etc.)");
+
+                BeamMG.Simulation.SoftBody.SoftBodyPart glass = null;
+                for (int i = 0; i < vehicle.PartStates.Length; i++)
+                {
+                    if (vehicle.PartStates[i].Id == "kajzercolt_tailgate_glass")
+                        glass = vehicle.PartStates[i];
+                }
+                Assert.That(glass, Is.Not.Null, "pièce physique kajzercolt_tailgate_glass absente");
+                Assert.That(glass.IsShattered, Is.False);
+
+                int shardsBefore = controller.GlassShardSpawnCount;
+                vehicle.World.BreakBeam(glass.AttachBeams[0]);
+                vehicle.Step(1f / 60f);
+                yield return null;
+                yield return null;
+
+                Assert.That(glass.IsShattered, Is.True);
+                Assert.That(controller.GlassShardSpawnCount, Is.GreaterThan(shardsBefore));
+
+                controller.ResetToSpawn();
+                yield return null;
+                yield return null;
+                Assert.That(glass.IsShattered, Is.False);
+                Assert.That(controller.GlassShardSpawnCount, Is.EqualTo(0));
+            }
+            finally
+            {
+                controller.InputEnabled = true;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Mistral_BrokenLight_ExtinguishesEmission_ResetRestoresIt()
         {
             SceneManager.LoadScene("TestMap");

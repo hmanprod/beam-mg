@@ -469,18 +469,27 @@ l'art pass.
   successifs, sol, reset, conduite normale) + `HingeOpeningTests` (7 EditMode :
   ouverture/fermeture sans dégât, limites par catégorie, charnière passive non
   pilotable, ouvrant endommagé, axe cassé en ouverture, satellite rétroviseur,
-  repair/reset) + `Parts2CPlayModeTests` (7 PlayMode sur la Mistral : crash
+  repair/reset) + `Parts2CPlayModeTests` (8 PlayMode sur la Mistral : crash
   94 km/h → roue + débris puis reset, capot sur charnière puis reset, ouvrants
-  O ouverts/fermés sans dégât puis reset, éclats de verre puis reset, optique
-  éteint puis rallumé au reset, sous-pièces de roue en débris séparés puis
-  reset, émission des feux au freinage) + `ArtPassPlayModeTests` (3 PlayMode :
+  O ouverts/fermés sans dégât puis reset, éclats de verre puis reset, vitre de
+  malle présente + cassable, optique éteint puis rallumé au reset, sous-pièces
+  de roue en débris séparés puis reset, émission des feux au freinage) + `ArtPassPlayModeTests` (3 PlayMode :
   UV + textures des sous-parties de roue, UV + textures sur les renderers
   Mistral, matériaux URP mutualisés entre sous-objets).
+- Modèle local Mistral complété (conversion DAE, sortie gitignorée) : alias
+  `tailgateglass`/`tailgateglass_int` → groupe `kajzercolt_tailgate_glass`
+  (vitre de malle enfin visible et cassable), ajout lettrage `GX`/`Mistral` +
+  badge Hirochi, baguettes latérales plastique `sidetrim_b`, bavettes arrière,
+  essuie-glace arrière, volant et pare-soleil ; catégorisation
+  `tailgate_glass` corrigée en `Glass` dans `build_mistral_definition.py`
+  (elle était classée `Tailgate` et ne se brisait jamais). Le skinner passe de
+  45 à **53 sous-objets** ; capture `docs/captures/mistral-body-complete.png` ;
+  test `Mistral_TailgateGlass_HasVisualBindingAndShatters`.
 - Crash 94 km/h vérifié en live : 4 roues arrachées, 4 débris, HUD
   `Roues au sol : 0/4 · 4 arrachée(s)`.
-- **Non fait (reporté)** : coût des 45 meshes (point 12 de l'audit) : les
-  matériaux URP sont mutualisés (17 uniques / 59 slots) mais le skinner fait
-  encore 45 `SetVertices` et un `RecalculateNormals` périodique par frame. La
+- **Non fait (reporté)** : coût des 53 sous-objets skinnés (point 12 de
+  l'audit) : les matériaux URP sont mutualisés mais le skinner fait encore un
+  `SetVertices` par sous-objet et un `RecalculateNormals` périodique par frame. La
   charnière passive de crash reste non pilotée (seuls les ouvrants sains
   s'ouvrent) ; les éclats de verre sont des losanges simples sans fragmentation
   procédurale du maillage de vitre.
