@@ -376,7 +376,8 @@ l'art pass.
   relaxé. Nouvelle boucle `CreateScreechClip` = bruit large dans 3 résonances
   (640/1 040/1 620 Hz) modulées + flutter irrégulier, crossfade de boucle,
   volume max 0,26 et pitch 0,9–1,12. Tests : `TireSlipAudio_IgnoresNormalCornering_TriggersOnRealSliding`,
-  `ScreechClip_IsFiniteAndAudible`.
+  `ScreechClip_IsFiniteAndAudible`, `TireSlipAudio_ScreechPitch_RisesWithSpeedAndBraking`
+  (pitch 0,82–1,14 : plus aigu à haute vitesse, surtout frein/frein à main tiré).
 - Maintien à l'arrêt (anti-creeping BVA) : `SoftBodyVehicle.AutoHoldEnabled`,
   sous 0,8 m/s avec gaz/frein/frein à main relâchés et couple moteur nul,
   `ApplyWheel` applique un frein automatique (fraction 0,5) et un amortissement

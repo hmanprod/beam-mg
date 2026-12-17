@@ -29,6 +29,18 @@ namespace BeamMG.Simulation.Audio
             return Clamp01(raw * speedFactor * Clamp01(surfaceGrip));
         }
 
+        /// <summary>
+        /// Hauteur (pitch AudioSource) du crissement : légèrement plus aigu
+        /// quand la vitesse augmente, surtout frein/frein à main tiré.
+        /// </summary>
+        public static float ScreechPitch(float speed, float brake, float intensity)
+        {
+            float speedFactor = Clamp01(speed / 35f);
+            float brakeFactor = Clamp01(brake);
+            float basePitch = 0.82f + 0.14f * Clamp01(intensity);
+            return basePitch + 0.18f * speedFactor * (0.45f + 0.55f * brakeFactor);
+        }
+
         private static float Clamp01(float value) => value < 0f ? 0f : (value > 1f ? 1f : value);
     }
 }

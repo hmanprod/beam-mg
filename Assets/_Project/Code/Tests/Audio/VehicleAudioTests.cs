@@ -156,6 +156,19 @@ namespace BeamMG.Tests.Audio
         }
 
         [Test]
+        public void TireSlipAudio_ScreechPitch_RisesWithSpeedAndBraking()
+        {
+            float low = TireSlipAudio.ScreechPitch(5f, 1f, 0.8f);
+            float fast = TireSlipAudio.ScreechPitch(30f, 1f, 0.8f);
+            float fastCoast = TireSlipAudio.ScreechPitch(30f, 0f, 0.8f);
+            Assert.That(fast, Is.GreaterThan(low + 0.05f),
+                "le crissement freiné doit être plus aigu à haute vitesse");
+            Assert.That(fast, Is.GreaterThan(fastCoast),
+                "freiner à haute vitesse doit élever légèrement la hauteur");
+            Assert.That(fast, Is.LessThan(1.35f), "pitch trop extrême");
+        }
+
+        [Test]
         public void ScreechClip_IsFiniteAndAudible()
         {
             AudioClip clip = VehicleAudio.CreateScreechClip(44100, 0.25f);

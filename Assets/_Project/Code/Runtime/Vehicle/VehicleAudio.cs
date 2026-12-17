@@ -257,7 +257,8 @@ namespace BeamMG.Runtime.Vehicle
                 screechTarget,
                 1f - Mathf.Exp(-14f * dt));
             ScreechSource.volume = _screechVolume * MaxScreechVolume;
-            ScreechSource.pitch = 0.9f + 0.22f * Mathf.Clamp01(_screechVolume);
+            float brakeIntensity = Mathf.Clamp01(Mathf.Max(Vehicle.Brake, Vehicle.Handbrake));
+            ScreechSource.pitch = TireSlipAudio.ScreechPitch(speed, brakeIntensity, _screechVolume);
 
             // --- Roulement par surface ---
             if (hasSurface && RollingSource != null && _rollingClips != null)

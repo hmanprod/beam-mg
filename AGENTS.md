@@ -236,7 +236,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   `VehicleScenarioRunner` (accélération, captures PNG, rapport JSON) + bascule
   de map `MapHub` (`MapHubPlayModeTests`).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (153 tests EditMode + 25 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (154 tests EditMode + 25 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -339,7 +339,7 @@ piloté par régime/charge/embrayage/rapports + grincement, roulement par surfac
 via `SurfaceZone`, vent, crash sur impact, craquement `BeamBroken`), **caméra
 libre via la touche C** (souris orbite, défilement 2 doigts/molette zoome, curseur
 verrouillé) et **MCP Unity CLI**
-validés (153 tests EditMode + 25 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+validés (154 tests EditMode + 25 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 roues visuelles 0,185 m + jante centrées sur le node d'ancrage (suivent les ailes
 déformées ; mesh ré-aligné horizontalement sur les nodes via `NodeSourceMean`),
 centre de roue rafraîchi après le pas solveur (supprime le retard visuel d'un pas :
@@ -376,7 +376,7 @@ friction par surface sont opérationnels et vérifiés en live. **Circuit de tes
 des surfaces** : scène `SurfaceCircuit.unity` (« Pamela », tracé TORCS Palmela
 redessiné ×2, 2 844 m, 39 m de marge au sol) avec 4 secteurs (Asphalte → Humide
 → Gravier → Terre) et split-µ asphalte/terre sur les 124 m finaux ; `MapHub`
-(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 153 tests EditMode + 25 tests
+(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 154 tests EditMode + 25 tests
 PlayMode verts (2026-12-17) ; `RoadMeshBuilder` corrigé (ligne droite et
 connecteur de TestMap visibles). **Pièces (2A)** : OBJ régénéré avec groupes
 sémantiques par pièce (45 sous-objets : portes, capot, malle, pare-chocs, ailes,
@@ -404,7 +404,7 @@ t90 ~0,53 s, dépassement ~15 % ; double changement de voie ISO 3888-1 à
 18 m/s — déport max 3,8 m, retour voie -0,11 m, cap final ~0). **P3** : `BeamMG.Gameplay` (`GameSettings` JSON,
 `DrivingChallengeTracker` 0–100 / 100–0, `GameDirector` pause `Échap` +
 menu + HUD défi `F2`/`F3`), `MapHub.Travel()` asynchrone avec overlay.
-**Audio pneu P2** : `BeamMG.Simulation.Audio.TireSlipAudio.ScreechIntensity` (seuil latéral `max(0.16, 1.4*PeakSlipAngle)`, seuil longitudinal 0.25, handbrake, vitesse >1.5 m/s, grip surface) ; `VehicleAudio.Update` utilise `Wheel.RelaxedSlipAngle` et la nouvelle boucle `CreateScreechClip` (3 résonances 640/1040/1620 Hz excitées par bruit + flutter, crossfade de boucle), `MaxScreechVolume = 0.26`, pitch 0.9–1.12. Test `TireSlipAudio_IgnoresNormalCornering_TriggersOnRealSliding`. **AudioMixer P3** : asset `Assets/_Project/Resources/BeamMG/Audio/BeamMGAudioMixer.mixer` (Master → Engine, SFX ; paramètres exposés `MasterVolume`, `EngineVolume`, `SFXVolume`). `GameAudio` charge le mixer via `Resources.Load`, route `EngineOutputGroup`/`SfxOutputGroup` (`EngineAudioOutput` + `VehicleAudio`), applique les volumes en dB (`-80 dB` pour 0/mute, `AudioListener.volume = 1` quand le mixer est présent, repli historique sinon), expose `HasMixer`, `TryGetMixerVolume`, `SetEngineVolume`, `SetSfxVolume` ; `GameSettings` persiste `EngineVolume`/`SfxVolume`, le menu pause a 3 sliders (maître/moteur/effets), le mute ne coupe que le maître. Test PlayMode `AudioMixerPlayModeTests`.
+**Audio pneu P2** : `BeamMG.Simulation.Audio.TireSlipAudio.ScreechIntensity` (seuil latéral `max(0.16, 1.4*PeakSlipAngle)`, seuil longitudinal 0.25, handbrake, vitesse >1.5 m/s, grip surface) ; `VehicleAudio.Update` utilise `Wheel.RelaxedSlipAngle` et la nouvelle boucle `CreateScreechClip` (3 résonances 640/1040/1620 Hz excitées par bruit + flutter, crossfade de boucle), `MaxScreechVolume = 0.26`, pitch de base 0.82 + 0.14·intensité + 0.18·(vitesse/35)·(0.45 + 0.55·frein) via `TireSlipAudio.ScreechPitch` (~0.82–1.14, plus aigu à haute vitesse surtout au freinage). Tests `TireSlipAudio_IgnoresNormalCornering_TriggersOnRealSliding` et `TireSlipAudio_ScreechPitch_RisesWithSpeedAndBraking`. **AudioMixer P3** : asset `Assets/_Project/Resources/BeamMG/Audio/BeamMGAudioMixer.mixer` (Master → Engine, SFX ; paramètres exposés `MasterVolume`, `EngineVolume`, `SFXVolume`). `GameAudio` charge le mixer via `Resources.Load`, route `EngineOutputGroup`/`SfxOutputGroup` (`EngineAudioOutput` + `VehicleAudio`), applique les volumes en dB (`-80 dB` pour 0/mute, `AudioListener.volume = 1` quand le mixer est présent, repli historique sinon), expose `HasMixer`, `TryGetMixerVolume`, `SetEngineVolume`, `SetSfxVolume` ; `GameSettings` persiste `EngineVolume`/`SfxVolume`, le menu pause a 3 sliders (maître/moteur/effets), le mute ne coupe que le maître. Test PlayMode `AudioMixerPlayModeTests`.
 Captures dans `docs/captures/`.
 
 ## 13. Références
