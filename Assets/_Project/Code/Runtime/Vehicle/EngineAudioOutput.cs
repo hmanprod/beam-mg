@@ -1,5 +1,6 @@
 using BeamMG.Simulation.Audio;
 using UnityEngine;
+using UnityEngine.Audio;
 
 namespace BeamMG.Runtime.Vehicle
 {
@@ -26,6 +27,9 @@ namespace BeamMG.Runtime.Vehicle
             source.dopplerLevel = 0f;
             source.volume = 1f;
             source.pitch = 1f;
+            AudioMixerGroup engineGroup = GameAudio.EngineOutputGroup;
+            if (engineGroup != null)
+                source.outputAudioMixerGroup = engineGroup;
 
             // Clip silencieux : le filtre remplit le buffer avec la synthèse.
             int clipSamples = Mathf.Max(256, sampleRate / 10);

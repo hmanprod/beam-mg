@@ -10,6 +10,8 @@ namespace BeamMG.Gameplay
     public sealed class GameSettingsData
     {
         public float MasterVolume = GameAudio.DefaultMasterVolume;
+        public float EngineVolume = GameAudio.DefaultEngineVolume;
+        public float SfxVolume = GameAudio.DefaultSfxVolume;
         public bool Muted;
         public bool ShowHud = true;
         /// <summary>Meilleur 0–100 km/h en secondes (0 = aucun record).</summary>
@@ -84,6 +86,8 @@ namespace BeamMG.Gameplay
         public static void ApplyAudio()
         {
             GameAudio.SetMasterVolume(Data.MasterVolume);
+            GameAudio.SetEngineVolume(Data.EngineVolume);
+            GameAudio.SetSfxVolume(Data.SfxVolume);
             GameAudio.SetMuted(Data.Muted);
         }
 
@@ -114,6 +118,8 @@ namespace BeamMG.Gameplay
             if (data == null)
                 return;
             data.MasterVolume = Mathf.Clamp01(data.MasterVolume);
+            data.EngineVolume = Mathf.Clamp01(data.EngineVolume);
+            data.SfxVolume = Mathf.Clamp01(data.SfxVolume);
             if (data.BestZeroToHundred < 0f)
                 data.BestZeroToHundred = 0f;
             if (data.BestBrakingDistance < 0f)

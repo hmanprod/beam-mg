@@ -357,8 +357,20 @@ l'art pass.
   reset `F3`, sauvegarde à la reprise/fermeture).
 - `MapHub.Travel()` asynchrone (`LoadSceneAsync`) + overlay de chargement
   (barre de progression, `IsTravelling`).
+- AudioMixer : `Assets/_Project/Resources/BeamMG/Audio/BeamMGAudioMixer.mixer`
+  (groupes `Master` → `Engine`, `SFX` ; paramètres exposés `MasterVolume`,
+  `EngineVolume`, `SFXVolume`). `EngineAudioOutput` route le moteur vers
+  `Engine` ; `VehicleAudio` route pneus/roulement/vent/crash/beams vers `SFX`.
+  `GameAudio` applique les trois paramètres en dB (`-80 dB` pour 0/mute),
+  laisse `AudioListener.volume = 1` quand le mixer est chargé (pas de double
+  atténuation) et conserve l'ancien repli sinon ; `GameSettings` persiste
+  `EngineVolume`/`SfxVolume` (+ `MasterVolume`, `Muted`), le menu pause propose
+  trois sliders, le mute ne coupe que le maître. Tests : `AudioMixerPlayModeTests`
+  (routage des 6 sources, volumes maître/moteur/effets, mute, `GameSettings`).
 - Tests : `GameplayTests` (8 EditMode), `GameplayPlayModeTests` (3 PlayMode :
-  pause fige la simulation, réglages persistés sur disque, overlay async).
+  pause fige la simulation, réglages persistés sur disque, overlay async) +
+  `AudioMixerPlayModeTests` (1 PlayMode : routage Engine/SFX et paramètres
+  exposés du mixer).
 - Art : palette URP par famille de matériaux dans `ToUrpMaterial` (les MTL
   locaux ne portent que des gris) — carrosserie bleu rally, vitres sombres,
   optiques chaudes émissives, feux arrière rouges émissifs, intérieur sombre,
@@ -466,7 +478,6 @@ l'art pass.
   vitres en éclats si besoin.
 - P2 restant : contacts véhicule-véhicule continus (swept/broad-phase), Burst
   runtime (les scénarios ISO 4138 / 7401 / 3888-1 sont chiffrés et testés).
-- P3 restant : UI Toolkit (menus IMGUI pour l'instant), AudioMixer (volume
-  maître + mute global seulement), scénarios de défi scénarisés (agent
-  `VehicleScenarioRunner` toujours séparé du `GameDirector`), options
-  graphiques, P4 mobile.
+- P3 restant : UI Toolkit (menus IMGUI pour l'instant), scénarios de défi
+  scénarisés (agent `VehicleScenarioRunner` toujours séparé du `GameDirector`),
+  options graphiques, P4 mobile.

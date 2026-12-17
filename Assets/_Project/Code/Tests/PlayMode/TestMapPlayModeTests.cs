@@ -108,26 +108,43 @@ namespace BeamMG.Tests.PlayMode
             {
                 GameAudio.Reset();
                 Assert.That(controller.AudioMuted, Is.False);
-                Assert.That(AudioListener.volume, Is.EqualTo(1f).Within(0.01f));
+                AssertMasterGain(1f);
 
                 controller.ToggleMute();
                 Assert.That(controller.AudioMuted, Is.True);
-                Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f),
-                    "le mute doit couper le volume global");
+                AssertMasterGain(0f);
 
                 // Le mute masque le volume maître sans l'écraser : un volume
                 // réglé à 0,6 doit être restauré à 0,6 au démutage.
                 GameAudio.SetMuted(false);
                 GameAudio.SetMasterVolume(0.6f);
                 GameAudio.SetMuted(true);
-                Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f));
+                AssertMasterGain(0f);
                 GameAudio.SetMuted(false);
-                Assert.That(AudioListener.volume, Is.EqualTo(0.6f).Within(0.01f),
-                    "le démutage doit restaurer le volume maître choisi");
+                AssertMasterGain(0.6f);
             }
             finally
             {
                 GameAudio.Reset();
+            }
+        }
+
+        private static void AssertMasterGain(float expected)
+        {
+            Assert.That(GameAudio.AppliedVolume, Is.EqualTo(expected).Within(0.01f));
+            if (GameAudio.HasMixer)
+            {
+                Assert.That(GameAudio.TryGetMixerVolume("MasterVolume", out float linear), Is.True,
+                    "paramètre MasterVolume absent du mixer");
+                Assert.That(linear, Is.EqualTo(expected).Within(0.01f),
+                    "le volume maître du mixer ne correspond pas");
+                Assert.That(AudioListener.volume, Is.EqualTo(1f).Within(0.01f),
+                    "avec AudioMixer, l'AudioListener reste à 1 (pas de double atténuation)");
+            }
+            else
+            {
+                Assert.That(AudioListener.volume, Is.EqualTo(expected).Within(0.01f),
+                    "le mute doit couper le volume global");
             }
         }
 

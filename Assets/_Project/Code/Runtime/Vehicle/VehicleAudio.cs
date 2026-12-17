@@ -3,6 +3,7 @@ using BeamMG.Simulation.Audio;
 using BeamMG.Simulation.SoftBody;
 using BeamMG.Simulation.Vehicle;
 using UnityEngine;
+using UnityEngine.Audio;
 
 namespace BeamMG.Runtime.Vehicle
 {
@@ -53,6 +54,15 @@ namespace BeamMG.Runtime.Vehicle
             if (BeamSource == null)
                 BeamSource = gameObject.AddComponent<AudioSource>();
 
+            AudioMixerGroup sfxGroup = GameAudio.SfxOutputGroup;
+            if (sfxGroup != null)
+            {
+                ScreechSource.outputAudioMixerGroup = sfxGroup;
+                RollingSource.outputAudioMixerGroup = sfxGroup;
+                WindSource.outputAudioMixerGroup = sfxGroup;
+                CrashSource.outputAudioMixerGroup = sfxGroup;
+                BeamSource.outputAudioMixerGroup = sfxGroup;
+            }
             ConfigureLoop(ScreechSource, CreateScreechClip());
             CrashSource.clip = CreateCrashClip();
             CrashSource.loop = false;

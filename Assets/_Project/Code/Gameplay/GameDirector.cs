@@ -295,7 +295,7 @@ namespace BeamMG.Gameplay
             GUI.color = Color.white;
 
             float width = 460f;
-            float height = 360f;
+            float height = 444f;
             var panel = new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
             GUI.Box(panel, GUIContent.none);
             GUI.Label(new Rect(panel.x, panel.y + 14f, panel.width, 40f), "PAUSE", _titleStyle);
@@ -311,6 +311,26 @@ namespace BeamMG.Gameplay
             if (Mathf.Abs(volume - GameSettings.Data.MasterVolume) > 0.001f)
             {
                 GameSettings.Data.MasterVolume = volume;
+                GameSettings.ApplyAudio();
+            }
+            y += 36f;
+
+            GUI.Label(new Rect(panel.x + 40f, y, 160f, 24f), $"Moteur : {Mathf.RoundToInt(GameSettings.Data.EngineVolume * 100f)} %", _infoStyle);
+            float engineVolume = GUI.HorizontalSlider(new Rect(panel.x + 200f, y + 6f, panel.width - 240f, 18f),
+                GameSettings.Data.EngineVolume, 0f, 1f);
+            if (Mathf.Abs(engineVolume - GameSettings.Data.EngineVolume) > 0.001f)
+            {
+                GameSettings.Data.EngineVolume = engineVolume;
+                GameSettings.ApplyAudio();
+            }
+            y += 36f;
+
+            GUI.Label(new Rect(panel.x + 40f, y, 160f, 24f), $"Effets : {Mathf.RoundToInt(GameSettings.Data.SfxVolume * 100f)} %", _infoStyle);
+            float sfxVolume = GUI.HorizontalSlider(new Rect(panel.x + 200f, y + 6f, panel.width - 240f, 18f),
+                GameSettings.Data.SfxVolume, 0f, 1f);
+            if (Mathf.Abs(sfxVolume - GameSettings.Data.SfxVolume) > 0.001f)
+            {
+                GameSettings.Data.SfxVolume = sfxVolume;
                 GameSettings.ApplyAudio();
             }
             y += 36f;

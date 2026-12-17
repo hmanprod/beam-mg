@@ -55,7 +55,7 @@ namespace BeamMG.Tests.PlayMode
             Assert.That(controller, Is.Not.Null);
             controller.ToggleMute();
             Assert.That(controller.AudioMuted, Is.True);
-            Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f));
+            AssertMutedOutput();
 
             MapHub hub = Object.FindAnyObjectByType<MapHub>();
             Assert.That(hub, Is.Not.Null);
@@ -68,13 +68,44 @@ namespace BeamMG.Tests.PlayMode
             Assert.That(next, Is.Not.Null);
             Assert.That(next.AudioMuted, Is.True,
                 "le HUD du nouveau contrôleur doit refléter le mute global");
-            Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f),
+            Assert.That(GameAudio.AppliedVolume, Is.EqualTo(0f).Within(0.01f),
                 "le volume doit rester coupé après le changement de carte");
+            if (GameAudio.HasMixer)
+            {
+                Assert.That(GameAudio.TryGetMixerVolume("MasterVolume", out float mutedLinear), Is.True);
+                Assert.That(mutedLinear, Is.EqualTo(0f).Within(0.01f));
+            }
+            else
+            {
+                Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f));
+            }
 
             next.ToggleMute();
             Assert.That(next.AudioMuted, Is.False);
-            Assert.That(AudioListener.volume, Is.EqualTo(1f).Within(0.01f));
+            if (GameAudio.HasMixer)
+            {
+                Assert.That(GameAudio.TryGetMixerVolume("MasterVolume", out float restored), Is.True);
+                Assert.That(restored, Is.EqualTo(1f).Within(0.01f));
+            }
+            else
+            {
+                Assert.That(AudioListener.volume, Is.EqualTo(1f).Within(0.01f));
+            }
             GameAudio.Reset();
+        }
+
+        private static void AssertMutedOutput()
+        {
+            Assert.That(GameAudio.AppliedVolume, Is.EqualTo(0f).Within(0.01f));
+            if (GameAudio.HasMixer)
+            {
+                Assert.That(GameAudio.TryGetMixerVolume("MasterVolume", out float linear), Is.True);
+                Assert.That(linear, Is.EqualTo(0f).Within(0.01f));
+            }
+            else
+            {
+                Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f));
+            }
         }
 
         [UnityTest]

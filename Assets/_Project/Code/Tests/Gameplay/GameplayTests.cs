@@ -34,6 +34,8 @@ namespace BeamMG.Tests.Gameplay
         {
             GameSettings.Reset();
             GameSettings.Data.MasterVolume = 0.42f;
+            GameSettings.Data.EngineVolume = 0.73f;
+            GameSettings.Data.SfxVolume = 0.28f;
             GameSettings.Data.Muted = true;
             GameSettings.Data.BestZeroToHundred = 6.25f;
             GameSettings.Data.BestBrakingDistance = 41.5f;
@@ -46,12 +48,32 @@ namespace BeamMG.Tests.Gameplay
 
             GameSettings.Load(_path);
             Assert.That(GameSettings.Data.MasterVolume, Is.EqualTo(0.42f).Within(0.001f));
+            Assert.That(GameSettings.Data.EngineVolume, Is.EqualTo(0.73f).Within(0.001f));
+            Assert.That(GameSettings.Data.SfxVolume, Is.EqualTo(0.28f).Within(0.001f));
             Assert.That(GameSettings.Data.Muted, Is.True);
             Assert.That(GameSettings.Data.BestZeroToHundred, Is.EqualTo(6.25f).Within(0.001f));
             Assert.That(GameSettings.Data.BestBrakingDistance, Is.EqualTo(41.5f).Within(0.001f));
             Assert.That(GameAudio.MasterVolume, Is.EqualTo(0.42f).Within(0.001f));
+            Assert.That(GameAudio.EngineVolume, Is.EqualTo(0.73f).Within(0.001f));
+            Assert.That(GameAudio.SfxVolume, Is.EqualTo(0.28f).Within(0.001f));
             Assert.That(GameAudio.Muted, Is.True, "le mute sauvegardé doit être réappliqué");
-            Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f));
+            Assert.That(GameAudio.AppliedVolume, Is.EqualTo(0f).Within(0.01f));
+            // En EditMode le mixer n'a pas de thread audio pour répercuter
+            // SetFloat immédiatement : la vérification des paramètres mixer
+            // est faite en PlayMode (AudioMixerPlayModeTests).
+            if (Application.isPlaying && GameAudio.HasMixer)
+            {
+                Assert.That(GameAudio.TryGetMixerVolume("MasterVolume", out float masterLinear), Is.True);
+                Assert.That(masterLinear, Is.EqualTo(0f).Within(0.01f));
+                Assert.That(GameAudio.TryGetMixerVolume("EngineVolume", out float engineLinear), Is.True);
+                Assert.That(engineLinear, Is.EqualTo(0.73f).Within(0.01f));
+                Assert.That(GameAudio.TryGetMixerVolume("SFXVolume", out float sfxLinear), Is.True);
+                Assert.That(sfxLinear, Is.EqualTo(0.28f).Within(0.01f));
+            }
+            else if (!GameAudio.HasMixer)
+            {
+                Assert.That(AudioListener.volume, Is.EqualTo(0f).Within(0.01f));
+            }
         }
 
         [Test]
