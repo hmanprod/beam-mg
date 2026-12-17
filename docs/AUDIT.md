@@ -335,6 +335,15 @@ l'art pass.
 - Validation : `DrivingRealismTests` (8 tests : traînée en v², coast-down,
   appui, réaction moteur, relaxation, freinage par surface, repos borné,
   invariance au pas) + `Mistral_AtRest_StaysStill_NoJitter` (PlayMode).
+- Validation chiffrée `DrivingStandardsTests` (3 EditMode, prototype) :
+  - ISO 4138 skidpad, braquage constant 0,16, vitesses cibles 10/14/18/22 m/s :
+    rayons 27,2 / 27,7 / 37,9 / 51,2 m (sous-virage positif), accélération
+    latérale jusqu'à 8,8 m/s², Up.Y ≥ 0,8.
+  - ISO 7401 step steer 0,25 à 16 m/s : yaw établi 0,68 rad/s, max 0,74
+    rad/s (dépassement ~9 %), t90 ~0,37 s, réponse bornée.
+  - ISO 3888-1 double changement de voie à 18 m/s (suivi de voie bouclé,
+    déport cible 3,5 m) : déport max 3,8 m, retour voie -0,11 m, cap final
+    ~0,00 rad, cap max 0,17 rad, vitesse min 16,6 m/s, Up.Y min 1,00.
 - Recalibrage : seuil gravier/asphalte 0,5 → 0,4 m (la traînée raccourcit
   davantage le freinage sur sol glissant). Limite connue : le prototype
   caisse-boîte oscille encore légèrement au repos (pas la Mistral).
@@ -455,9 +464,8 @@ l'art pass.
   visuelle de crash.
 - 2C restant : coût des 45 meshes (point 12), fragmentation plus fine des
   vitres en éclats si besoin.
-- P2 restant : contacts véhicule-véhicule continus (swept/broad-phase), scénario
-  skidpad ISO 4138 chiffré (rayon vs vitesse), step steer ISO 7401 et double
-  changement de voie ISO 3888-1 en tests dédiés, Burst runtime.
+- P2 restant : contacts véhicule-véhicule continus (swept/broad-phase), Burst
+  runtime (les scénarios ISO 4138 / 7401 / 3888-1 sont chiffrés et testés).
 - P3 restant : UI Toolkit (menus IMGUI pour l'instant), AudioMixer (volume
   maître + mute global seulement), scénarios de défi scénarisés (agent
   `VehicleScenarioRunner` toujours séparé du `GameDirector`), options
