@@ -332,6 +332,18 @@ l'art pass.
   de la force latérale sous 0,8 m/s.
 - Sous-pas proportionnels au pas de temps (`SubstepsReferenceDeltaTime = 1/60`)
   : 1/120 → 4 sous-pas au lieu de 8 (invariance au pas).
+- Contacts véhicule-véhicule continus : `VehicleContactSolver` (un par paire
+  dans `VehicleCollisionManager`, `SoftBody` pur C#) mémorise les positions
+  précédentes des nodes par véhicule, construit les AABB balayées
+  précédent→courant, trie par `MinX` et fait un **sweep-and-prune** avec liste
+  active ; la phase étroite résout le contact discret sphère/sphère existant
+  ou, si les sphères se sont croisées entre deux frames, le **temps d'impact**
+  du segment relatif (CCD) puis replace les positions à la frontière de
+  contact le long de la normale au TOI, avec impulsion normale/tangentielle,
+  restitution, friction et dégâts localisés (session unique par contact).
+  Téléportation/reset > 6 m ignorée par le balayage. Tests : 3 `EditMode`
+  supplémentaires dans `VehicleCollisionTests` (non-tunneling à 90 m/s,
+  broad-phase ≤ 2 paires testées sur ~3 721, dégâts balayés une fois).
 - Validation : `DrivingRealismTests` (8 tests : traînée en v², coast-down,
   appui, réaction moteur, relaxation, freinage par surface, repos borné,
   invariance au pas) + `Mistral_AtRest_StaysStill_NoJitter` (PlayMode).
@@ -476,8 +488,8 @@ l'art pass.
   visuelle de crash.
 - 2C restant : coût des 45 meshes (point 12), fragmentation plus fine des
   vitres en éclats si besoin.
-- P2 restant : contacts véhicule-véhicule continus (swept/broad-phase), Burst
-  runtime (les scénarios ISO 4138 / 7401 / 3888-1 sont chiffrés et testés).
+- P2 restant : Burst runtime (contacts continus et scénarios ISO 4138 / 7401 /
+  3888-1 sont faits).
 - P3 restant : UI Toolkit (menus IMGUI pour l'instant), scénarios de défi
   scénarisés (agent `VehicleScenarioRunner` toujours séparé du `GameDirector`),
   options graphiques, P4 mobile.
