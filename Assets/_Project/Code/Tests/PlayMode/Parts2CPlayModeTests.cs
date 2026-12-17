@@ -84,6 +84,103 @@ namespace BeamMG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Mistral_Ouvrants_ToggleOpenCloseWithoutDamage_ResetClosesThem()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            controller.InputEnabled = false;
+            SoftBodyVehicle vehicle = controller.Vehicle;
+            try
+            {
+                var ouvrants = new System.Collections.Generic.List<BeamMG.Simulation.SoftBody.SoftBodyPart>();
+                for (int i = 0; i < vehicle.PartStates.Length; i++)
+                {
+                    if (vehicle.PartStates[i].CanHinge)
+                        ouvrants.Add(vehicle.PartStates[i]);
+                }
+                Assert.That(ouvrants.Count, Is.EqualTo(4),
+                    "Mistral : 2 portes + capot + malle doivent être pilotables");
+                for (int i = 0; i < ouvrants.Count; i++)
+                {
+                    Assert.That(ouvrants[i].HasHingeAxis, Is.True);
+                    Assert.That(ouvrants[i].HingeMaxAngle, Is.GreaterThan(0.5f));
+                }
+
+                controller.ToggleOuvrants();
+                for (int i = 0; i < 120; i++)
+                    vehicle.Step(1f / 60f);
+                yield return null;
+
+                for (int i = 0; i < ouvrants.Count; i++)
+                {
+                    var part = ouvrants[i];
+                    Assert.That(part.IsUserControlled, Is.True, $"{part.Id} doit être ouvert");
+                    Assert.That(part.IsHinged, Is.True);
+                    Assert.That(part.IsDetached, Is.False);
+                    Assert.That(part.HingeAngle, Is.EqualTo(part.HingeMaxAngle).Within(0.01f),
+                        $"{part.Id} doit atteindre sa limite d'angle");
+                    Assert.That(part.HingeAngle, Is.LessThanOrEqualTo(part.HingeMaxAngle + 1e-4f));
+                }
+                Assert.That(vehicle.World.BrokenBeamCount, Is.EqualTo(0),
+                    "ouvrir les ouvrants ne doit casser aucun beam");
+                Assert.That(vehicle.World.DamageEventCount, Is.EqualTo(0));
+                WheelDebris[] noneDetached = Object.FindObjectsByType<WheelDebris>(FindObjectsSortMode.None);
+                Assert.That(noneDetached.Length, Is.EqualTo(0));
+                for (int i = 0; i < vehicle.PartStates.Length; i++)
+                {
+                    Assert.That(vehicle.PartStates[i].IsDetached, Is.False,
+                        $"{vehicle.PartStates[i].Id} ne doit pas se détacher à l'ouverture");
+                    Assert.That(vehicle.PartStates[i].IsShattered, Is.False);
+                }
+
+                // Fermeture : angles à 0, attaches restaurées, aucun dégât.
+                controller.ToggleOuvrants();
+                for (int i = 0; i < 120; i++)
+                    vehicle.Step(1f / 60f);
+                yield return null;
+
+                for (int i = 0; i < ouvrants.Count; i++)
+                {
+                    var part = ouvrants[i];
+                    Assert.That(part.IsUserControlled, Is.False, $"{part.Id} doit être refermé");
+                    Assert.That(part.IsHinged, Is.False);
+                    Assert.That(part.IsDetached, Is.False);
+                    Assert.That(part.HingeAngle, Is.EqualTo(0f).Within(1e-4f));
+                }
+                Assert.That(vehicle.World.BrokenBeamCount, Is.EqualTo(0));
+                Assert.That(vehicle.World.DamageEventCount, Is.EqualTo(0));
+
+                // Réouverture puis Reset : tout se referme et redevient pilotable.
+                controller.ToggleOuvrants();
+                for (int i = 0; i < 45; i++)
+                    vehicle.Step(1f / 60f);
+                Assert.That(ouvrants[0].HingeAngle, Is.GreaterThan(0.3f));
+                controller.ResetToSpawn();
+                yield return null;
+                for (int i = 0; i < ouvrants.Count; i++)
+                {
+                    Assert.That(ouvrants[i].IsUserControlled, Is.False);
+                    Assert.That(ouvrants[i].IsHinged, Is.False);
+                    Assert.That(ouvrants[i].HingeAngle, Is.EqualTo(0f));
+                    Assert.That(ouvrants[i].HingeBeams.Length, Is.EqualTo(2));
+                }
+                Assert.That(vehicle.World.BrokenBeamCount, Is.EqualTo(0));
+            }
+            finally
+            {
+                controller.InputEnabled = true;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Mistral_WheelSubParts_DetachAsSeparateDebris_ResetRestoresThem()
         {
             SceneManager.LoadScene("TestMap");

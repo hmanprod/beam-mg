@@ -142,6 +142,14 @@ namespace BeamMG.Simulation.SoftBody
 
         /// <summary>Résistance de la butée d'ouverture (cède quand l'ouvrant s'ouvre).</summary>
         public float HingeStrapBreakStrain = 1.2f;
+
+        // --- Ouverture interactive des ouvrants (2C) ---
+        /// <summary>Angles maximaux par catégorie (degrés).</summary>
+        public float HingeDoorMaxAngleDegrees = 65f;
+        public float HingeHoodMaxAngleDegrees = 50f;
+        public float HingeTailgateMaxAngleDegrees = 70f;
+        /// <summary>Vitesse angulaire d'ouverture/fermeture (rad/s).</summary>
+        public float HingeAngularSpeed = 2.4f;
         public float DetachBridgeFraction = 0.5f;
 
         public int NodeCount => _nodeCount;
@@ -220,6 +228,220 @@ namespace BeamMG.Simulation.SoftBody
                 return;
             for (int i = 0; i < _parts.Length; i++)
                 DesignateHinge(_parts[i]);
+            BuildHingeSatellites();
+            for (int i = 0; i < _parts.Length; i++)
+                CacheHingeClosedPose(_parts[i]);
+        }
+
+        private void CacheHingeClosedPose(SoftBodyPart part)
+        {
+            if (!part.CanHinge || !part.HasHingeAxis || part.HingeBeams.Length != 2)
+                return;
+            int beamA = part.HingeBeams[0];
+            int beamB = part.HingeBeams[1];
+            if (beamA < 0 || beamA >= _beamCount || beamB < 0 || beamB >= _beamCount)
+                return;
+            int bodyAIdx = BodyEndpoint(part, beamA);
+            int bodyBIdx = BodyEndpoint(part, beamB);
+            Float3 origin = _nodes[bodyAIdx].Position;
+            Float3 axis = _nodes[bodyBIdx].Position - origin;
+            if (axis.SqrMagnitude < 1e-8f)
+                return;
+            axis = axis.Normalized;
+
+            int bestRef = -1;
+            float bestDistance = -1f;
+            for (int i = 0; i < _nodeCount; i++)
+            {
+                if (i == bodyAIdx || i == bodyBIdx || IsPartNode(part, i) ||
+                    IsSatelliteNode(part, i))
+                    continue;
+                Float3 rel = _nodes[i].Position - origin;
+                Float3 perp = rel - axis * Float3.Dot(rel, axis);
+                float distance = perp.SqrMagnitude;
+                if (distance > bestDistance)
+                {
+                    bestDistance = distance;
+                    bestRef = i;
+                }
+            }
+            Float3 uAxis;
+            Float3 vAxis;
+            if (bestRef < 0 || bestDistance < 1e-6f)
+            {
+                // Repli (corps sans node hors axe, ex. fixture de test) :
+                // repère fixe monde perpendiculaire à l'axe.
+                Float3 candidate = MathF.Abs(axis.Y) < 0.9f
+                    ? new Float3(0f, 1f, 0f)
+                    : new Float3(1f, 0f, 0f);
+                uAxis = candidate - axis * Float3.Dot(candidate, axis);
+                if (uAxis.SqrMagnitude < 1e-8f)
+                    return;
+                uAxis = uAxis.Normalized;
+                vAxis = Float3.Cross(axis, uAxis);
+                part.HingeWorldFrame = true;
+                part.HingeWorldU = uAxis;
+                part.HingeWorldV = vAxis;
+                part.HingeRefNode = -1;
+            }
+            else
+            {
+                Float3 refRel = _nodes[bestRef].Position - origin;
+                uAxis = refRel - axis * Float3.Dot(refRel, axis);
+                if (uAxis.SqrMagnitude < 1e-8f)
+                    return;
+                uAxis = uAxis.Normalized;
+                vAxis = Float3.Cross(axis, uAxis);
+                part.HingeWorldFrame = false;
+                part.HingeRefNode = bestRef;
+            }
+
+            var rigid = new System.Collections.Generic.List<int>(part.Nodes.Length);
+            for (int k = 0; k < part.Nodes.Length; k++)
+            {
+                if (!rigid.Contains(part.Nodes[k]))
+                    rigid.Add(part.Nodes[k]);
+            }
+            for (int s = 0; s < part.HingeSatellites.Length; s++)
+            {
+                int[] nodes = part.HingeSatellites[s].Nodes;
+                for (int k = 0; k < nodes.Length; k++)
+                {
+                    if (!rigid.Contains(nodes[k]))
+                        rigid.Add(nodes[k]);
+                }
+            }
+
+            Float3[] locals = new Float3[rigid.Count];
+            for (int k = 0; k < rigid.Count; k++)
+            {
+                int nodeIndex = rigid[k];
+                if (nodeIndex < 0 || nodeIndex >= _nodeCount)
+                    continue;
+                Float3 rel = _nodes[nodeIndex].Position - origin;
+                locals[k] = new Float3(
+                    Float3.Dot(rel, uAxis),
+                    Float3.Dot(rel, vAxis),
+                    Float3.Dot(rel, axis));
+            }
+            part.HingeRigidNodes = rigid.ToArray();
+            part.HingeClosedLocal = locals;
+        }
+
+        private void ApplyHingePose(SoftBodyPart part, float angle, float angularDeltaSigned, float deltaTime)
+        {
+            if (part.HingeRigidNodes.Length == 0 ||
+                part.HingeClosedLocal.Length != part.HingeRigidNodes.Length ||
+                part.HingeBeams.Length != 2)
+                return;
+            int beamA = part.HingeBeams[0];
+            int beamB = part.HingeBeams[1];
+            if (beamA < 0 || beamA >= _beamCount || beamB < 0 || beamB >= _beamCount)
+                return;
+            int bodyAIdx = BodyEndpoint(part, beamA);
+            int bodyBIdx = BodyEndpoint(part, beamB);
+            Float3 origin = _nodes[bodyAIdx].Position;
+            Float3 axis = _nodes[bodyBIdx].Position - origin;
+            if (axis.SqrMagnitude < 1e-8f)
+                return;
+            axis = axis.Normalized;
+            Float3 uAxis;
+            Float3 vAxis;
+            if (part.HingeWorldFrame)
+            {
+                uAxis = part.HingeWorldU;
+                vAxis = part.HingeWorldV;
+            }
+            else
+            {
+                if (part.HingeRefNode < 0 || part.HingeRefNode >= _nodeCount)
+                    return;
+                Float3 refRel = _nodes[part.HingeRefNode].Position - origin;
+                uAxis = refRel - axis * Float3.Dot(refRel, axis);
+                if (uAxis.SqrMagnitude < 1e-8f)
+                    return;
+                uAxis = uAxis.Normalized;
+                vAxis = Float3.Cross(axis, uAxis);
+            }
+            Float3 bodyVelocity = (_nodes[bodyAIdx].Velocity + _nodes[bodyBIdx].Velocity) * 0.5f;
+            float signedAngle = angle * part.HingeOpenSign;
+            float cos = MathF.Cos(signedAngle);
+            float sin = MathF.Sin(signedAngle);
+            float angularRate = deltaTime > 1e-5f ? angularDeltaSigned / deltaTime : 0f;
+
+            for (int k = 0; k < part.HingeRigidNodes.Length; k++)
+            {
+                int nodeIndex = part.HingeRigidNodes[k];
+                if (nodeIndex < 0 || nodeIndex >= _nodeCount)
+                    continue;
+                Float3 local = part.HingeClosedLocal[k];
+                float u = local.X * cos - local.Y * sin;
+                float v = local.X * sin + local.Y * cos;
+                Float3 position = origin + uAxis * u + vAxis * v + axis * local.Z;
+                ref SoftBodyNode node = ref _nodes[nodeIndex];
+                node.Position = position;
+                node.PreviousPosition = position;
+                Float3 radial = position - origin;
+                node.Velocity = bodyVelocity + Float3.Cross(axis, radial) * angularRate;
+            }
+        }
+
+        /// <summary>
+        /// Repère les pièces satellites (rétroviseurs) dont toutes les attaches
+        /// vont à un ouvrant : elles doivent tourner avec lui sans être
+        /// supprimées ni détachées.
+        /// </summary>
+        private void BuildHingeSatellites()
+        {
+            for (int i = 0; i < _parts.Length; i++)
+            {
+                SoftBodyPart part = _parts[i];
+                if (!part.CanHinge)
+                    continue;
+                var satellites = new System.Collections.Generic.List<SoftBodyPart>();
+                for (int j = 0; j < _parts.Length; j++)
+                {
+                    SoftBodyPart other = _parts[j];
+                    if (other == part || other.Nodes.Length == 0 || other.AttachBeams.Length == 0)
+                        continue;
+                    if (other.IsDetached || other.IsShattered || other.IsGlass || other.IsLight)
+                        continue;
+                    bool attachedToPart = true;
+                    for (int k = 0; k < other.AttachBeams.Length; k++)
+                    {
+                        int beamIndex = other.AttachBeams[k];
+                        if (beamIndex < 0 || beamIndex >= _beamCount)
+                        {
+                            attachedToPart = false;
+                            break;
+                        }
+                        ref SoftBodyBeam beam = ref _beams[beamIndex];
+                        bool aInPart = IsPartNode(part, beam.NodeA);
+                        bool bInPart = IsPartNode(part, beam.NodeB);
+                        bool aInOther = IsPartNode(other, beam.NodeA);
+                        bool bInOther = IsPartNode(other, beam.NodeB);
+                        bool connects = (aInPart && bInOther) || (bInPart && aInOther);
+                        if (!connects)
+                        {
+                            attachedToPart = false;
+                            break;
+                        }
+                    }
+                    if (attachedToPart)
+                        satellites.Add(other);
+                }
+                part.HingeSatellites = satellites.ToArray();
+            }
+        }
+
+        private bool IsSatelliteNode(SoftBodyPart part, int nodeIndex)
+        {
+            for (int i = 0; i < part.HingeSatellites.Length; i++)
+            {
+                if (IsPartNode(part.HingeSatellites[i], nodeIndex))
+                    return true;
+            }
+            return false;
         }
 
         private void DesignateHinge(SoftBodyPart part)
@@ -254,6 +476,287 @@ namespace BeamMG.Simulation.SoftBody
             {
                 ref SoftBodyBeam beam = ref _beams[part.HingeBeams[k]];
                 beam.BreakStrain = MathF.Max(beam.BreakStrain, HingeBeamBreakStrain);
+            }
+            InitializeHingeGeometry(part);
+        }
+
+        private void InitializeHingeGeometry(SoftBodyPart part)
+        {
+            part.HasHingeAxis = false;
+            part.IsUserControlled = false;
+            part.HingeAngle = 0f;
+            part.HingeTargetAngle = 0f;
+            part.HingeSuppressedBeams = Array.Empty<int>();
+            if (part.HingeBeams.Length != 2)
+                return;
+
+            int beamA = part.HingeBeams[0];
+            int beamB = part.HingeBeams[1];
+            if (beamA < 0 || beamA >= _beamCount || beamB < 0 || beamB >= _beamCount)
+                return;
+
+            int bodyANode = BodyEndpoint(part, beamA);
+            int bodyBNode = BodyEndpoint(part, beamB);
+            int partANode = PartEndpoint(part, beamA);
+            int partBNode = PartEndpoint(part, beamB);
+            Float3 bodyA = _nodes[bodyANode].Position;
+            Float3 bodyB = _nodes[bodyBNode].Position;
+            Float3 axis = bodyB - bodyA;
+            if (axis.SqrMagnitude < 1e-8f)
+                axis = _nodes[partBNode].Position - _nodes[partANode].Position;
+            if (axis.SqrMagnitude < 1e-8f)
+                return;
+            axis = axis.Normalized;
+
+            Float3 partCentroid = Float3.Zero;
+            int partNodeCount = 0;
+            for (int k = 0; k < part.Nodes.Length; k++)
+            {
+                int nodeIndex = part.Nodes[k];
+                if (nodeIndex < 0 || nodeIndex >= _nodeCount)
+                    continue;
+                partCentroid += _nodes[nodeIndex].Position;
+                partNodeCount++;
+            }
+            if (partNodeCount == 0)
+                return;
+            partCentroid = partCentroid / partNodeCount;
+
+            Float3 hingeMid = (bodyA + bodyB) * 0.5f;
+            Float3 tangent = Float3.Cross(axis, partCentroid - hingeMid);
+            float sign;
+            if (MathF.Abs(axis.Y) > 0.5f)
+            {
+                // Charnière verticale (portes) : ouvrir vers l'extérieur.
+                Float3 bodySum = Float3.Zero;
+                int bodyCount = 0;
+                for (int i = 0; i < _nodeCount; i++)
+                {
+                    if (IsPartNode(part, i))
+                        continue;
+                    bodySum += _nodes[i].Position;
+                    bodyCount++;
+                }
+                Float3 bodyCenter = bodyCount > 0 ? bodySum / bodyCount : hingeMid;
+                Float3 outward = partCentroid - bodyCenter;
+                float dot = Float3.Dot(tangent, outward);
+                sign = MathF.Abs(dot) > 1e-4f ? (dot >= 0f ? 1f : -1f)
+                    : (tangent.Y >= 0f ? 1f : -1f);
+            }
+            else
+            {
+                // Charnière horizontale (capot, malle) : lever l'ouvrant.
+                sign = MathF.Abs(tangent.Y) > 1e-4f
+                    ? (tangent.Y >= 0f ? 1f : -1f)
+                    : 1f;
+            }
+
+            string category = part.Category ?? string.Empty;
+            float maxDegrees = string.Equals(category, "Hood", StringComparison.OrdinalIgnoreCase)
+                ? HingeHoodMaxAngleDegrees
+                : string.Equals(category, "Tailgate", StringComparison.OrdinalIgnoreCase)
+                    ? HingeTailgateMaxAngleDegrees
+                    : HingeDoorMaxAngleDegrees;
+
+            part.HingeOpenSign = sign;
+            part.HingeMaxAngle = MathF.Max(0f, maxDegrees) * (MathF.PI / 180f);
+            part.HasHingeAxis = true;
+        }
+
+        private bool CanControlHinge(SoftBodyPart part)
+        {
+            if (!HingesEnabled || part == null || !part.HasHingeAxis || !part.CanHinge)
+                return false;
+            if (part.IsDetached || part.IsShattered || part.HingeBeams.Length != 2)
+                return false;
+            for (int k = 0; k < 2; k++)
+            {
+                int beamIndex = part.HingeBeams[k];
+                if (beamIndex < 0 || beamIndex >= _beamCount || _beams[beamIndex].IsBroken)
+                    return false;
+            }
+            if (part.IsUserControlled)
+                return true;
+            if (part.IsHinged)
+                return false; // charnière passive de crash : non pilotable
+            // Un ouvrant déjà endommagé ne s'ouvre pas proprement à la main.
+            for (int k = 0; k < part.AttachBeams.Length; k++)
+            {
+                int beamIndex = part.AttachBeams[k];
+                if (beamIndex == part.HingeBeams[0] || beamIndex == part.HingeBeams[1])
+                    continue;
+                if (beamIndex >= 0 && beamIndex < _beamCount && _beams[beamIndex].IsBroken)
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Ouvre ou ferme tous les ouvrants pilotables (O). Sans effet sur les
+        /// ouvrants déjà détachés ou pendants après un crash.
+        /// </summary>
+        public bool ToggleOuvrants()
+        {
+            if (!HingesEnabled || _parts.Length == 0)
+                return false;
+            bool anyOpen = false;
+            for (int i = 0; i < _parts.Length; i++)
+            {
+                SoftBodyPart part = _parts[i];
+                if (CanControlHinge(part) && part.IsUserControlled)
+                {
+                    anyOpen = true;
+                    break;
+                }
+            }
+            bool open = !anyOpen;
+            bool changed = false;
+            for (int i = 0; i < _parts.Length; i++)
+            {
+                if (SetOuvrantOpen(_parts[i], open))
+                    changed = true;
+            }
+            return changed;
+        }
+
+        /// <summary>Ouvre (true) ou ferme (false) un ouvrant pilotable.</summary>
+        public bool SetOuvrantOpen(SoftBodyPart part, bool open)
+        {
+            if (!CanControlHinge(part))
+                return false;
+            if (!open)
+            {
+                if (!part.IsUserControlled)
+                    return false;
+                if (part.HingeTargetAngle == 0f && part.HingeAngle <= 1e-4f)
+                {
+                    FinishClosingHinge(part);
+                    return true;
+                }
+                part.HingeTargetAngle = 0f;
+                return true;
+            }
+
+            if (part.IsUserControlled)
+            {
+                if (part.HingeTargetAngle >= part.HingeMaxAngle - 1e-5f)
+                    return false;
+                part.HingeTargetAngle = part.HingeMaxAngle;
+                return true;
+            }
+
+            var suppressed = new System.Collections.Generic.List<int>();
+            for (int k = 0; k < part.AttachBeams.Length; k++)
+            {
+                int beamIndex = part.AttachBeams[k];
+                if (beamIndex == part.HingeBeams[0] || beamIndex == part.HingeBeams[1])
+                    continue;
+                if (beamIndex < 0 || beamIndex >= _beamCount)
+                    continue;
+                if (_beams[beamIndex].IsBroken)
+                    continue;
+                // Les liens vers un satellite (rétroviseur) restent actifs :
+                // le satellite tourne avec l'ouvrant.
+                ref SoftBodyBeam attachBeam = ref _beams[beamIndex];
+                if (IsSatelliteNode(part, attachBeam.NodeA) ||
+                    IsSatelliteNode(part, attachBeam.NodeB))
+                    continue;
+                suppressed.Add(beamIndex);
+            }
+            if (suppressed.Count == 0)
+                return false;
+
+            // Suppression sans compteur ni événement de casse : ouvrir une
+            // portière n'est pas un dégât.
+            for (int k = 0; k < suppressed.Count; k++)
+                _beams[suppressed[k]].IsBroken = true;
+
+            part.HingeSuppressedBeams = suppressed.ToArray();
+            part.IsUserControlled = true;
+            part.IsHinged = true;
+            part.StrapBeam = -1;
+            part.HingeAngle = 0f;
+            part.HingeTargetAngle = part.HingeMaxAngle;
+            part.BrokenAttachCount = CountBrokenAttaches(part);
+            return true;
+        }
+
+        private void FinishClosingHinge(SoftBodyPart part)
+        {
+            // Remet d'abord l'ouvrant (et ses satellites) exactement à sa pose
+            // fermée dans le repère de charnière courant : les attaches
+            // restaurées retrouvent leur longueur de repos sans à-coup.
+            ApplyHingePose(part, 0f, 0f, 0f);
+            for (int k = 0; k < part.HingeSuppressedBeams.Length; k++)
+            {
+                int beamIndex = part.HingeSuppressedBeams[k];
+                if (beamIndex < 0 || beamIndex >= _beamCount)
+                    continue;
+                ref SoftBodyBeam beam = ref _beams[beamIndex];
+                beam.IsBroken = false;
+                beam.RestLength = beam.InitialRestLength;
+                beam.BreakStrain = beam.InitialBreakStrain;
+                _maxStrain[beamIndex] = 0f;
+            }
+            part.HingeSuppressedBeams = Array.Empty<int>();
+            part.IsUserControlled = false;
+            part.IsHinged = false;
+            part.StrapBeam = -1;
+            part.HingeAngle = 0f;
+            part.HingeTargetAngle = 0f;
+            part.BrokenAttachCount = CountBrokenAttaches(part);
+        }
+
+        private void UpdateUserHinges(float deltaTime)
+        {
+            if (!HingesEnabled || _parts.Length == 0 || deltaTime <= 0f)
+                return;
+            float maxStep = MathF.Max(0f, HingeAngularSpeed) * deltaTime;
+            for (int p = 0; p < _parts.Length; p++)
+            {
+                SoftBodyPart part = _parts[p];
+                if (!part.IsUserControlled)
+                    continue;
+                if (part.IsDetached || part.IsShattered || !part.HasHingeAxis)
+                {
+                    part.IsUserControlled = false;
+                    part.HingeTargetAngle = 0f;
+                    continue;
+                }
+
+                bool hingeIntact = true;
+                for (int k = 0; k < part.HingeBeams.Length; k++)
+                {
+                    int beamIndex = part.HingeBeams[k];
+                    if (beamIndex < 0 || beamIndex >= _beamCount || _beams[beamIndex].IsBroken)
+                    {
+                        hingeIntact = false;
+                        break;
+                    }
+                }
+                if (!hingeIntact)
+                {
+                    part.IsUserControlled = false;
+                    part.HingeTargetAngle = 0f;
+                    part.HingeAngle = 0f;
+                    part.HingeSuppressedBeams = Array.Empty<int>();
+                    continue;
+                }
+
+                float target = ClampValue(part.HingeTargetAngle, 0f, part.HingeMaxAngle);
+                float oldAngle = part.HingeAngle;
+                float newAngle = oldAngle;
+                if (target > oldAngle)
+                    newAngle = MathF.Min(target, oldAngle + maxStep);
+                else if (target < oldAngle)
+                    newAngle = MathF.Max(target, oldAngle - maxStep);
+
+                float angularDeltaSigned = (newAngle - oldAngle) * part.HingeOpenSign;
+                ApplyHingePose(part, newAngle, angularDeltaSigned, deltaTime);
+                part.HingeAngle = newAngle;
+
+                if (part.HingeTargetAngle <= 0f && part.HingeAngle <= 1e-4f)
+                    FinishClosingHinge(part);
             }
         }
 
@@ -780,6 +1283,7 @@ namespace BeamMG.Simulation.SoftBody
                 Sanitize();
             }
 
+            UpdateUserHinges(deltaTime);
             ApplyGroundFriction(deltaTime);
             ClearForces();
         }
@@ -1638,6 +2142,10 @@ namespace BeamMG.Simulation.SoftBody
                     }
 
                     part.IsHinged = false;
+                    part.IsUserControlled = false;
+                    part.HingeTargetAngle = 0f;
+                    part.HingeAngle = 0f;
+                    part.HingeSuppressedBeams = Array.Empty<int>();
                 }
 
                 float fraction = ClampValue(part.DetachFraction, 0.01f, 1f);
@@ -1664,6 +2172,10 @@ namespace BeamMG.Simulation.SoftBody
                 part.BrokenAttachCount = total;
                 part.IsHinged = false;
                 part.IsDetached = true;
+                part.IsUserControlled = false;
+                part.HingeTargetAngle = 0f;
+                part.HingeAngle = 0f;
+                part.HingeSuppressedBeams = Array.Empty<int>();
                 PartBroken?.Invoke(part);
             }
         }

@@ -391,6 +391,20 @@ l'art pass.
   roues et étriers et nettoie tous les débris. Capture
   `docs/captures/parts-2c-wheel-parts.png` (jante, pneu, disque et étrier
   visibles).
+- Ouverture interactive et limites d'angle : `O` (bouton X manette) →
+  `SoftBodyWorld.ToggleOuvrants` (ou `SetOuvrantOpen(part, open)` par pièce).
+  Un ouvrant sain supprime temporairement ses attaches non-charnière sans
+  compter de dégât (aucun beam cassé, aucun `DamageEvent`) et tourne
+  rigidement autour de son axe dans le repère de charnière mémorisé
+  (`CacheHingeClosedPose` + `ApplyHingePose`, pose fermée référencée sur la
+  caisse et un node de référence ; les satellites comme les rétroviseurs
+  suivent). Limites : portes 65°, capot 50°, malle 70°, vitesse 2,4 rad/s.
+  À la fermeture, la pièce est resnapée à sa pose fermée avant restauration
+  des attaches (pas de saut ni de dégât). Un ouvrant endommagé ou en charnière
+  passive de crash n'est pas pilotable ; un axe cassé pendant l'ouverture
+  détache la pièce ; `R` referme et redésigne l'axe. HUD : `· n ouvert(s)`.
+  Vérifié en live sur la Mistral (4 ouvrants ouverts, 0 beam cassé,
+  0 dégât, fermeture stable) ; capture `docs/captures/parts-2c-ouvrants.png`.
 - Passe art (textures originales) : `tools/blender/generate_surface_textures.py`
   (Blender headless) génère 16 PNG PBR procéduraux dans
   `Assets/_Project/Resources/BeamMG/Textures/` (`rally_paint`, `rubber`,
@@ -406,17 +420,20 @@ l'art pass.
   `art-2c-mistral-textures.png`.
 - Tests : `WheelDamageTests` (6 EditMode) + `HingeTests` (7 EditMode) +
   `WheelSubPartTests` (6 EditMode : seuils disque/étrier/roue, impacts
-  successifs, sol, reset, conduite normale) + `Parts2CPlayModeTests` (4
-  PlayMode sur la Mistral : crash 94 km/h → roue + débris puis reset, capot
-  sur charnière puis reset, sous-pièces de roue en débris séparés puis reset,
-  émission des feux au freinage) + `ArtPassPlayModeTests` (2 PlayMode : UV +
-  textures des sous-parties de roue, UV + textures sur les renderers Mistral).
+  successifs, sol, reset, conduite normale) + `HingeOpeningTests` (7 EditMode :
+  ouverture/fermeture sans dégât, limites par catégorie, charnière passive non
+  pilotable, ouvrant endommagé, axe cassé en ouverture, satellite rétroviseur,
+  repair/reset) + `Parts2CPlayModeTests` (5 PlayMode sur la Mistral : crash
+  94 km/h → roue + débris puis reset, capot sur charnière puis reset, ouvrants
+  O ouverts/fermés sans dégât puis reset, sous-pièces de roue en débris
+  séparés puis reset, émission des feux au freinage) + `ArtPassPlayModeTests`
+  (2 PlayMode : UV + textures des sous-parties de roue, UV + textures sur les
+  renderers Mistral).
 - Crash 94 km/h vérifié en live : 4 roues arrachées, 4 débris, HUD
   `Roues au sol : 0/4 · 4 arrachée(s)`.
-- **Non fait (reporté)** : limites/ouverture interactive des ouvrants (la
-  charnière est passive : elle retient et laisse pendre, sans angle piloté),
-  fragmentation des vitres en éclats, extinction des optiques cassés, coût des
-  45 meshes (point 12 de l'audit).
+- **Non fait (reporté)** : fragmentation des vitres en éclats, extinction des
+  optiques cassés, coût des 45 meshes (point 12 de l'audit). La charnière
+  passive de crash reste non pilotée (seuls les ouvrants sains s'ouvrent).
 
 ### P0/P1 restant
 - 2B : débris autonomes poolés + budget, libération des bindings, mesure perf
@@ -424,8 +441,8 @@ l'art pass.
   l'éditeur — au-dessus du budget 16,6 ms avec le rendu ; Burst runtime ou
   réduction du jeu de pièces à arbitrer), tests de détachement dédiés, capture
   visuelle de crash.
-- 2C restant : limites/ouverture interactive des ouvrants, fragmentation des
-  vitres, extinction des optiques cassés, coût 45 meshes.
+- 2C restant : fragmentation des vitres, extinction des optiques cassés, coût
+  45 meshes (point 12).
 - P2 restant : contacts véhicule-véhicule continus (swept/broad-phase), scénario
   skidpad ISO 4138 chiffré (rayon vs vitesse), step steer ISO 7401 et double
   changement de voie ISO 3888-1 en tests dédiés, Burst runtime.

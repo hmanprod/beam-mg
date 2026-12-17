@@ -351,6 +351,8 @@ namespace BeamMG.Runtime.Vehicle
                     ResetVehicle();
                 if (keyboard.mKey.wasPressedThisFrame)
                     ToggleMute();
+                if (keyboard.oKey.wasPressedThisFrame)
+                    ToggleOuvrants();
             }
 
             Gamepad gamepad = Gamepad.current;
@@ -373,6 +375,8 @@ namespace BeamMG.Runtime.Vehicle
                     ResetVehicle();
                 if (gamepad.selectButton.wasPressedThisFrame)
                     ToggleMute();
+                if (gamepad.buttonWest.wasPressedThisFrame)
+                    ToggleOuvrants();
             }
 
             Vehicle.Throttle = Mathf.Clamp01(throttle);
@@ -386,6 +390,15 @@ namespace BeamMG.Runtime.Vehicle
         public void ToggleMute()
         {
             GameAudio.ToggleMute();
+        }
+
+        /// <summary>Ouvre/ferme les ouvrants pilotables (O ou bouton X manette).</summary>
+        public void ToggleOuvrants()
+        {
+            if (Vehicle == null)
+                return;
+            if (Vehicle.World.ToggleOuvrants())
+                RefreshVisuals();
         }
 
         public void ResetToSpawn()
@@ -1361,6 +1374,7 @@ namespace BeamMG.Runtime.Vehicle
                 int detachedCount = 0;
                 int shatteredCount = 0;
                 int hingedCount = 0;
+                int openCount = 0;
                 string lastBroken = null;
                 for (int i = 0; i < Vehicle.PartStates.Length; i++)
                 {
@@ -1375,6 +1389,10 @@ namespace BeamMG.Runtime.Vehicle
                         shatteredCount++;
                         lastBroken = ShortPartName(part.Id);
                     }
+                    else if (part.IsUserControlled)
+                    {
+                        openCount++;
+                    }
                     else if (part.IsHinged)
                     {
                         hingedCount++;
@@ -1382,9 +1400,11 @@ namespace BeamMG.Runtime.Vehicle
                 }
 
                 partsText = $"Pièces : {Vehicle.PartStates.Length} suivies · {detachedCount} détachée(s) · {shatteredCount} brisée(s)";
+                if (openCount > 0)
+                    partsText += $" · {openCount} ouvert(s)";
                 if (hingedCount > 0)
                     partsText += $" · {hingedCount} ouvrante(s)";
-                else if (lastBroken != null)
+                if (openCount == 0 && hingedCount == 0 && lastBroken != null)
                     partsText += $" · {lastBroken}";
             }
 
@@ -1409,7 +1429,7 @@ namespace BeamMG.Runtime.Vehicle
 
             GUI.Label(new Rect(24f, 138f, 366f, 20f), _profilingText);
             GUI.Label(new Rect(24f, 158f, 366f, 20f),
-                "WASD · Espace frein à main · R réparer · M mute");
+                "WASD · Espace frein à main · R réparer · M mute · O ouvrants");
             GUI.Label(new Rect(24f, 178f, 366f, 20f),
                 "C : caméra libre (souris = pivoter, 2 doigts = zoom)");
             GUI.Label(new Rect(24f, 198f, 366f, 20f),

@@ -39,6 +39,40 @@ namespace BeamMG.Simulation.SoftBody
         /// <summary>Attache servant de butée d'ouverture (-1 = aucune).</summary>
         public int StrapBeam = -1;
 
+        // --- Ouverture interactive sur charnière (2C) ---
+        /// <summary>Vrai si l'ouvrant est piloté par le joueur (O) autour de son axe.</summary>
+        public bool IsUserControlled { get; internal set; }
+
+        /// <summary>Angle d'ouverture courant (rad, 0 = fermé).</summary>
+        public float HingeAngle;
+
+        /// <summary>Angle visé par l'ouverture interactive (borné à HingeMaxAngle).</summary>
+        public float HingeTargetAngle;
+
+        /// <summary>Limite d'ouverture de la catégorie (rad).</summary>
+        public float HingeMaxAngle;
+
+        /// <summary>Signe de rotation (+1/-1) qui ouvre l'ouvrant vers l'extérieur.</summary>
+        public float HingeOpenSign = 1f;
+
+        /// <summary>Vrai si l'axe de charnière est exploitable (paire de beams valide).</summary>
+        public bool HasHingeAxis;
+
+        /// <summary>Attaches intactes supprimées temporairement pour ouvrir (restaurées à la fermeture).</summary>
+        internal int[] HingeSuppressedBeams = Array.Empty<int>();
+
+        /// <summary>Petites pièces exclusivement fixées à cet ouvrant (rétroviseurs) qui le suivent.</summary>
+        internal SoftBodyPart[] HingeSatellites = Array.Empty<SoftBodyPart>();
+
+        // Pose fermée mise en cache dans le repère de charnière (pour refermer
+        // sans à-coup : les attaches restaurées retrouvent leur longueur au repos).
+        internal int HingeRefNode = -1;
+        internal bool HingeWorldFrame;
+        internal Float3 HingeWorldU;
+        internal Float3 HingeWorldV;
+        internal int[] HingeRigidNodes = Array.Empty<int>();
+        internal Float3[] HingeClosedLocal = Array.Empty<Float3>();
+
         /// <summary>Nombre d'attaches rompues au dernier contrôle.</summary>
         public int BrokenAttachCount { get; internal set; }
 
@@ -63,6 +97,20 @@ namespace BeamMG.Simulation.SoftBody
             IsHinged = false;
             HingeBeams = Array.Empty<int>();
             StrapBeam = -1;
+            IsUserControlled = false;
+            HingeAngle = 0f;
+            HingeTargetAngle = 0f;
+            HingeMaxAngle = 0f;
+            HingeOpenSign = 1f;
+            HasHingeAxis = false;
+            HingeSuppressedBeams = Array.Empty<int>();
+            HingeSatellites = Array.Empty<SoftBodyPart>();
+            HingeRefNode = -1;
+            HingeWorldFrame = false;
+            HingeWorldU = Float3.Zero;
+            HingeWorldV = Float3.Zero;
+            HingeRigidNodes = Array.Empty<int>();
+            HingeClosedLocal = Array.Empty<Float3>();
             BrokenAttachCount = 0;
         }
     }
