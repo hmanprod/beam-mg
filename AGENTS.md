@@ -236,7 +236,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   `VehicleScenarioRunner` (accélération, captures PNG, rapport JSON) + bascule
   de map `MapHub` (`MapHubPlayModeTests`).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (139 tests EditMode + 15 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (139 tests EditMode + 17 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -339,7 +339,7 @@ piloté par régime/charge/embrayage/rapports + grincement, roulement par surfac
 via `SurfaceZone`, vent, crash sur impact, craquement `BeamBroken`), **caméra
 libre via la touche C** (souris orbite, défilement 2 doigts/molette zoome, curseur
 verrouillé) et **MCP Unity CLI**
-validés (139 tests EditMode + 15 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+validés (139 tests EditMode + 17 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 roues visuelles 0,185 m + jante centrées sur le node d'ancrage (suivent les ailes
 déformées ; mesh ré-aligné horizontalement sur les nodes via `NodeSourceMean`),
 centre de roue rafraîchi après le pas solveur (supprime le retard visuel d'un pas :
@@ -376,7 +376,7 @@ friction par surface sont opérationnels et vérifiés en live. **Circuit de tes
 des surfaces** : scène `SurfaceCircuit.unity` (« Pamela », tracé TORCS Palmela
 redessiné ×2, 2 844 m, 39 m de marge au sol) avec 4 secteurs (Asphalte → Humide
 → Gravier → Terre) et split-µ asphalte/terre sur les 124 m finaux ; `MapHub`
-(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 139 tests EditMode + 15 tests
+(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 139 tests EditMode + 17 tests
 PlayMode verts (2026-12-17) ; `RoadMeshBuilder` corrigé (ligne droite et
 connecteur de TestMap visibles). **Pièces (2A)** : OBJ régénéré avec groupes
 sémantiques par pièce (45 sous-objets : portes, capot, malle, pare-chocs, ailes,
@@ -395,7 +395,7 @@ X détachée(s) · Y brisée(s) ». Mute global partagé (`GameAudio`, survit à
 (mur ≥ 12 m/s, sol ≥ 22 m/s ; `Wheel.IsDetached`, `WheelDebris`, compteur HUD
 `Roues au sol : x/4 · n arrachée(s)`, reset restauré), feux émissifs pilotés
 par le freinage (`BrakeLightIntensity`), palette URP par famille de matériaux.
-**Charnières 2C** : `SoftBodyWorld.PrepareHinges` désigne l'axe (paire d'attaches distinctes la plus éloignée du centroïde des attaches de la pièce) et protège ses deux beams (`HingeBeamBreakStrain = 4.5`, toujours sous `StructuralBreakStrain = 5`) ; au seuil de 50 %, `TryHingePart` garde l'axe et une butée fragilisée (`×0.5`, plafonnée à 1,2), casse les autres attaches, puis la pièce reste `IsHinged` tant que l'axe tient ; la butée cède à l'ouverture, un axe cassé détache la pièce (`PartBroken`). `RepairAllBeams` restaure `BreakStrain` d'origine, `SoftBodyVehicle.Reset` ré-désigne l'axe après réparation. HUD : `· n ouvrante(s)`. Limites/ouverture interactive des ouvrants : non faites (reportées). **Sous-pièces de roue 2C** : `tools/blender/generate_wheel_parts.py` (Blender headless, `Blender -b --python ...`) génère les OBJ originaux normalisés pneu/jante/disque/étrier dans `Assets/_Project/Resources/BeamMG/Wheel/` (verts/faces procéduraux, UV ; aucun asset tiers). `Wheel` porte `IsDiscDetached`/`IsCaliperDetached`, seuils localisés par sous-pièce (disque mur 10 / sol 18, roue 12 / 22, étrier 16 / 26), événement `WheelSubPartDetached`, compteurs `DetachedDiscCount`/`DetachedCaliperCount` ; `VehicleController` sépare spinRoot (pneu/jante/disque) et étrier fixe, transforme chaque sous-partie arrachée en `WheelDebris` nommé (`WheelDebris_i`, `BrakeDiscDebris_i`, `CaliperDebris_i`) et reconstruit tout au reset. **P2** : aéro
+**Charnières 2C** : `SoftBodyWorld.PrepareHinges` désigne l'axe (paire d'attaches distinctes la plus éloignée du centroïde des attaches de la pièce) et protège ses deux beams (`HingeBeamBreakStrain = 4.5`, toujours sous `StructuralBreakStrain = 5`) ; au seuil de 50 %, `TryHingePart` garde l'axe et une butée fragilisée (`×0.5`, plafonnée à 1,2), casse les autres attaches, puis la pièce reste `IsHinged` tant que l'axe tient ; la butée cède à l'ouverture, un axe cassé détache la pièce (`PartBroken`). `RepairAllBeams` restaure `BreakStrain` d'origine, `SoftBodyVehicle.Reset` ré-désigne l'axe après réparation. HUD : `· n ouvrante(s)`. Limites/ouverture interactive des ouvrants : non faites (reportées). **Sous-pièces de roue 2C** : `tools/blender/generate_wheel_parts.py` (Blender headless, `Blender -b --python ...`) génère les OBJ originaux normalisés pneu/jante/disque/étrier dans `Assets/_Project/Resources/BeamMG/Wheel/` (verts/faces procéduraux, UV ; aucun asset tiers). `Wheel` porte `IsDiscDetached`/`IsCaliperDetached`, seuils localisés par sous-pièce (disque mur 10 / sol 18, roue 12 / 22, étrier 16 / 26), événement `WheelSubPartDetached`, compteurs `DetachedDiscCount`/`DetachedCaliperCount` ; `VehicleController` sépare spinRoot (pneu/jante/disque) et étrier fixe, transforme chaque sous-partie arrachée en `WheelDebris` nommé (`WheelDebris_i`, `BrakeDiscDebris_i`, `CaliperDebris_i`) et reconstruit tout au reset. **Passe art 2C** : `tools/blender/generate_surface_textures.py` (headless) génère 16 PNG PBR originaux dans `Assets/_Project/Resources/BeamMG/Textures/` (rally_paint, rubber, rim_metal, brake_steel, caliper_red, interior_fabric ; albedo/normal/mask URP R=metallic/A=smoothness) ; `ArtTextureImportSettings` met les `_normal` en NormalMap, les `_mask` en linéaire et les OBJ de roue en Read/Write. `EnsureModelUvs` génère des UV planaires par sous-objet (0,8 motif/m) quand l'OBJ Mistral local n'en a pas ; `ToUrpMaterial` recopie les textures source puis applique les textures originales par famille (carrosserie, intérieur, mécanique) ; matériaux de roue texturés (pneu/jante/disque/étrier). Capture `docs/captures/art-2c-mistral-textures.png`. **P2** : aéro
 (traînée + appui), réaction moteur, relaxation pneu, sous-pas proportionnels
 au pas, `DrivingRealismTests`. **P3** : `BeamMG.Gameplay` (`GameSettings` JSON,
 `DrivingChallengeTracker` 0–100 / 100–0, `GameDirector` pause `Échap` +

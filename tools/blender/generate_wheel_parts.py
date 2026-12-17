@@ -62,13 +62,48 @@ def finish_mesh(name, verts, faces, uvs=None, smooth=False, color=(0.5, 0.5, 0.5
     bpy.ops.mesh.normals_make_consistent(inside=False)
     bpy.ops.object.mode_set(mode="OBJECT")
     obj.select_set(False)
+    if uvs is None:
+        apply_box_uv(obj)
     return obj
 
 
+def apply_box_uv(obj, scale=1.0):
+    """Projection boîte déterministe (UV par face selon l'axe dominant)."""
+    mesh = obj.data
+    mesh.update()
+    if not mesh.uv_layers:
+        mesh.uv_layers.new(name="UVMap")
+    layer = mesh.uv_layers.active.data
+    for poly in mesh.polygons:
+        n = poly.normal
+        ax = 0 if abs(n.x) >= abs(n.y) and abs(n.x) >= abs(n.z) else (
+            1 if abs(n.y) >= abs(n.z) else 2)
+        for loop_index in poly.loop_indices:
+            co = mesh.vertices[mesh.loops[loop_index].vertex_index].co
+            if ax == 0:
+                u, v = co.y, co.z
+            elif ax == 1:
+                u, v = co.x, co.z
+            else:
+                u, v = co.x, co.y
+            layer[loop_index].uv = (u * scale, v * scale)
+
+
 def revolve(name, profile, segments=40, smooth=True, color=(0.5, 0.5, 0.5),
-            radius_wave=None):
-    """Révolutionne un profil fermé [(r, z), ...] autour de l'axe Z Blender."""
+            radius_wave=None, u_repeats=1.0):
+    """Révolutionne un profil fermé [(r, z), ...] autour de l'axe Z Blender.
+
+    UV : u = tour / repeats, v = longueur d'arc le long de la section
+    (0..1), ce qui donne un vrai repère pour les textures de pneu/disque.
+    """
     n = len(profile)
+    lengths = [0.0]
+    for i in range(n):
+        r0, z0 = profile[i]
+        r1, z1 = profile[(i + 1) % n]
+        lengths.append(lengths[-1] + math.hypot(r1 - r0, z1 - z0))
+    total_length = max(lengths[-1], 1e-6)
+    v_coords = [lengths[i] / total_length for i in range(n)]
     verts = []
     uvs = []
     for s in range(segments):
@@ -78,10 +113,10 @@ def revolve(name, profile, segments=40, smooth=True, color=(0.5, 0.5, 0.5),
         wave = 1.0
         if radius_wave is not None:
             wave = radius_wave(s, angle)
-        for r, z in profile:
+        for i, (r, z) in enumerate(profile):
             rr = r * wave if r > 0.5 else r
             verts.append((rr * ca, rr * sa, z))
-            uvs.append((s / segments * 4.0, z + 0.5))
+            uvs.append((s / segments * u_repeats, v_coords[i]))
     faces = []
     for s in range(segments):
         s_next = (s + 1) % segments
@@ -164,7 +199,8 @@ def build_tire():
         return 1.0 + (0.008 if segment % 2 == 0 else -0.006)
 
     return revolve("tire", profile, segments=40, smooth=True,
-                   color=(0.03, 0.03, 0.035), radius_wave=tread_wave)
+                   color=(0.03, 0.03, 0.035), radius_wave=tread_wave,
+                   u_repeats=4.0)
 
 
 def build_rim():
@@ -234,7 +270,7 @@ def build_disc():
         (0.100, 0.100), (0.080, 0.060),
     ]
     return revolve("brake_disc", profile, segments=36, smooth=False,
-                   color=(0.38, 0.39, 0.41))
+                   color=(0.38, 0.39, 0.41), u_repeats=4.0)
 
 
 def build_caliper():

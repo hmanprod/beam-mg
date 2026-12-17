@@ -112,10 +112,14 @@ namespace BeamMG.Runtime.Vehicle
                 new Vector3(point.X, point.Y, point.Z));
 
             _chassisMaterial = CreateMaterial(new Color(0.75f, 0.18f, 0.12f));
-            _wheelMaterial = CreateMaterial(new Color(0.045f, 0.045f, 0.05f));
-            _rimMaterial = CreateMaterial(new Color(0.62f, 0.63f, 0.66f));
-            _discMaterial = CreateMaterial(new Color(0.38f, 0.39f, 0.41f));
-            _caliperMaterial = CreateMaterial(new Color(0.68f, 0.12f, 0.08f));
+            _wheelMaterial = CreateTexturedMaterial("rubber", "rubber", "rubber",
+                new Color(0.045f, 0.045f, 0.05f), 0f, 0.24f);
+            _rimMaterial = CreateTexturedMaterial("rim_metal", "rim_metal", "rim_metal",
+                new Color(0.62f, 0.63f, 0.66f), 0.93f, 0.69f);
+            _discMaterial = CreateTexturedMaterial("brake_steel", "brake_steel", "brake_steel",
+                new Color(0.38f, 0.39f, 0.41f), 0.86f, 0.48f);
+            _caliperMaterial = CreateTexturedMaterial("caliper_red", "rally_paint", null,
+                new Color(0.68f, 0.12f, 0.08f), 0.2f, 0.58f);
 
             ChassisVisual = CreateChassisVisual();
             WheelVisuals = new Transform[vehicle.Wheels.Length];
@@ -698,6 +702,7 @@ namespace BeamMG.Runtime.Vehicle
             _modelInstance.transform.localRotation = Quaternion.identity;
             _modelInstance.transform.localScale = Vector3.one;
 
+            EnsureModelUvs(_modelInstance);
             MeshRenderer[] renderers = _modelInstance.GetComponentsInChildren<MeshRenderer>();
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -757,6 +762,28 @@ namespace BeamMG.Runtime.Vehicle
             float smoothness = 0.35f;
             Color emission = Color.black;
             bool hasEmission = false;
+            string surfacePrefix = null;
+            Color surfaceTint = Color.white;
+            float surfaceSmoothness = 1f;
+
+            // Quick win point 13 : si une source fournit déjà des textures
+            // (futur modèle original, MTL enrichi), on les recopie avant la
+            // palette ; les textures procédurales originales de beam-mg sont
+            // ensuite appliquées par famille (UV générées ci-dessus si
+            // absentes, aucun asset BeamNG n'est utilisé).
+            if (source != null)
+            {
+                if (source.HasProperty("_MainTex") && source.mainTexture != null)
+                {
+                    material.SetTexture("_BaseMap", source.mainTexture);
+                    material.mainTexture = source.mainTexture;
+                }
+                if (source.HasProperty("_BumpMap") && source.GetTexture("_BumpMap") != null)
+                {
+                    material.SetTexture("_BumpMap", source.GetTexture("_BumpMap"));
+                    material.EnableKeyword("_NORMALMAP");
+                }
+            }
 
             if (lower.Contains("invis"))
             {
@@ -863,13 +890,53 @@ namespace BeamMG.Runtime.Vehicle
                 smoothness = 0.4f;
             }
 
+            // Textures PBR originales par famille (passe art 2C).
+            if (!lower.Contains("invis") && !lower.Contains("glass") &&
+                !hasEmission)
+            {
+                if (lower.Contains("_main") || lower.Contains("body") || lower.Contains("paint"))
+                {
+                    surfacePrefix = "rally_paint";
+                    surfaceTint = Color.white;
+                    surfaceSmoothness = 1f;
+                    color = Color.white;
+                }
+                else if (lower.Contains("interior") || lower.Contains("seat") ||
+                         lower.Contains("dash"))
+                {
+                    surfacePrefix = "interior_fabric";
+                    surfaceTint = Color.white;
+                    surfaceSmoothness = 1f;
+                    color = Color.white;
+                }
+                else if (lower.Contains("mechanical") || lower.Contains("metal") ||
+                         lower.Contains("exhaust") || lower.Contains("engines") ||
+                         lower.Contains("generic_perf") || lower.Contains("midsize") ||
+                         lower.Contains("us_semi") || lower.Contains("generic_rally") ||
+                         lower.Contains("valvecover") || lower.Contains("rollcage") ||
+                         lower.Contains("hightemp") || lower.Contains("raceparts"))
+                {
+                    surfacePrefix = "rim_metal";
+                    surfaceTint = new Color(0.62f, 0.63f, 0.66f, 1f);
+                    surfaceSmoothness = 0.85f;
+                    color = surfaceTint;
+                }
+            }
+
+            if (surfacePrefix != null && ApplySurfaceTextures(
+                    material, surfacePrefix, surfaceTint, surfaceSmoothness))
+            {
+                // La texture porte albédo/métal/rugosité ; les émissions restent
+                // gérées ci-dessus.
+            }
+
             material.color = color;
             if (material.HasProperty("_BaseColor"))
                 material.SetColor("_BaseColor", color);
             if (material.HasProperty("_Metallic"))
                 material.SetFloat("_Metallic", metallic);
             if (material.HasProperty("_Smoothness"))
-                material.SetFloat("_Smoothness", smoothness);
+                material.SetFloat("_Smoothness", surfacePrefix != null && HasTexture(material, "_MetallicGlossMap") ? surfaceSmoothness : smoothness);
             if (hasEmission)
                 ConfigureEmission(material, emission);
             return material;
@@ -882,6 +949,156 @@ namespace BeamMG.Runtime.Vehicle
             material.EnableKeyword("_EMISSION");
             material.SetColor("_EmissionColor", color);
             material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+        }
+
+        private static Material CreateTexturedMaterial(
+            string albedoName,
+            string normalName,
+            string maskName,
+            Color fallbackColor,
+            float fallbackMetallic,
+            float fallbackSmoothness)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+                shader = Shader.Find("Standard");
+            var material = new Material(shader);
+            Texture2D albedo = Resources.Load<Texture2D>("BeamMG/Textures/" + albedoName + "_albedo");
+            Texture2D normal = string.IsNullOrEmpty(normalName)
+                ? null
+                : Resources.Load<Texture2D>("BeamMG/Textures/" + normalName + "_normal");
+            Texture2D mask = string.IsNullOrEmpty(maskName)
+                ? null
+                : Resources.Load<Texture2D>("BeamMG/Textures/" + maskName + "_mask");
+
+            if (albedo != null)
+            {
+                material.SetTexture("_BaseMap", albedo);
+                material.mainTexture = albedo;
+                material.color = Color.white;
+                if (material.HasProperty("_BaseColor"))
+                    material.SetColor("_BaseColor", Color.white);
+            }
+            else
+            {
+                material.color = fallbackColor;
+                if (material.HasProperty("_BaseColor"))
+                    material.SetColor("_BaseColor", fallbackColor);
+            }
+
+            if (normal != null)
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.SetFloat("_BumpScale", 1f);
+                material.EnableKeyword("_NORMALMAP");
+            }
+            if (mask != null)
+            {
+                material.SetTexture("_MetallicGlossMap", mask);
+                material.EnableKeyword("_METALLICSPECGLOSSMAP");
+                material.SetFloat("_Smoothness", 1f);
+                material.SetFloat("_Metallic", 1f);
+            }
+            else
+            {
+                if (material.HasProperty("_Metallic"))
+                    material.SetFloat("_Metallic", fallbackMetallic);
+                if (material.HasProperty("_Smoothness"))
+                    material.SetFloat("_Smoothness", fallbackSmoothness);
+            }
+            return material;
+        }
+
+        private static bool ApplySurfaceTextures(
+            Material material,
+            string prefix,
+            Color tint,
+            float smoothnessScale)
+        {
+            if (material == null)
+                return false;
+            Texture2D albedo = Resources.Load<Texture2D>("BeamMG/Textures/" + prefix + "_albedo");
+            if (albedo == null)
+                return false;
+            material.SetTexture("_BaseMap", albedo);
+            material.mainTexture = albedo;
+            material.color = tint;
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", tint);
+
+            Texture2D normal = Resources.Load<Texture2D>("BeamMG/Textures/" + prefix + "_normal");
+            if (normal != null)
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.SetFloat("_BumpScale", 1f);
+                material.EnableKeyword("_NORMALMAP");
+            }
+            Texture2D mask = Resources.Load<Texture2D>("BeamMG/Textures/" + prefix + "_mask");
+            if (mask != null)
+            {
+                material.SetTexture("_MetallicGlossMap", mask);
+                material.EnableKeyword("_METALLICSPECGLOSSMAP");
+                material.SetFloat("_Smoothness", smoothnessScale);
+            }
+            return true;
+        }
+
+        private static bool HasTexture(Material material, string property)
+        {
+            return material != null && material.HasProperty(property) &&
+                   material.GetTexture(property) != null;
+        }
+
+        /// <summary>
+        /// Les OBJ locaux n'ont pas d'UV : projection planaire par sous-objet
+        /// (deux plus grandes dimensions de la boîte englobante, ~0,8 motif/m)
+        /// pour que les textures PBR originales s'appliquent sans toucher au
+        /// maillage ni à l'ordre des sommets (skinner inchangé).
+        /// </summary>
+        private static void EnsureModelUvs(GameObject model)
+        {
+            MeshFilter[] filters = model.GetComponentsInChildren<MeshFilter>();
+            for (int i = 0; i < filters.Length; i++)
+            {
+                Mesh shared = filters[i].sharedMesh;
+                if (shared == null)
+                    continue;
+                if (shared.uv != null && shared.uv.Length == shared.vertexCount)
+                    continue;
+
+                Vector3 size = shared.bounds.size;
+                int axisA;
+                int axisB;
+                if (size.x >= size.y && size.x >= size.z)
+                {
+                    axisA = 0;
+                    axisB = size.y >= size.z ? 1 : 2;
+                }
+                else if (size.y >= size.x && size.y >= size.z)
+                {
+                    axisA = 1;
+                    axisB = size.x >= size.z ? 0 : 2;
+                }
+                else
+                {
+                    axisA = 2;
+                    axisB = size.x >= size.y ? 0 : 1;
+                }
+
+                const float tileScale = 0.8f;
+                Mesh copy = Object.Instantiate(shared);
+                copy.name = shared.name + "_Uv";
+                Vector3[] vertices = copy.vertices;
+                Vector2[] uvs = new Vector2[vertices.Length];
+                for (int v = 0; v < vertices.Length; v++)
+                {
+                    uvs[v] = new Vector2(
+                        vertices[v][axisA] * tileScale + 0.5f,
+                        vertices[v][axisB] * tileScale + 0.5f);
+                }
+                copy.uv = uvs;
+                filters[i].sharedMesh = copy;
+            }
         }
 
         private Transform CreateChassisVisual()
@@ -995,6 +1212,9 @@ namespace BeamMG.Runtime.Vehicle
                 part.transform.localRotation = Quaternion.identity;
                 part.transform.localScale = meshScale;
                 RemoveCollider(part);
+                MeshFilter[] filters = part.GetComponentsInChildren<MeshFilter>(true);
+                for (int i = 0; i < filters.Length; i++)
+                    filters[i].gameObject.name = objectName;
                 MeshRenderer[] renderers = part.GetComponentsInChildren<MeshRenderer>();
                 for (int i = 0; i < renderers.Length; i++)
                 {
