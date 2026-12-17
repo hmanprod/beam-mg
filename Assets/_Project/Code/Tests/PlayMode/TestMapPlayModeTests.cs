@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.IO;
 using BeamMG.Runtime.Testing;
@@ -241,6 +242,62 @@ namespace BeamMG.Tests.PlayMode
             finally
             {
                 vehicle.Brake = 0f;
+                controller.InputEnabled = true;
+                controller.AutoSimulate = true;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Mistral_AtRest_NoCreepWithoutBrake_AutoHoldReleasesOnThrottle()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.2f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            controller.InputEnabled = false;
+            controller.AutoSimulate = false;
+            SoftBodyVehicle vehicle = controller.Vehicle;
+            vehicle.Throttle = 0f;
+            vehicle.Brake = 0f;
+            vehicle.Handbrake = 0f;
+            vehicle.Steering = 0f;
+            try
+            {
+                // Laisse le maintien à l'arrêt immobiliser le véhicule sans frein.
+                for (int i = 0; i < 180; i++)
+                    vehicle.Step(1f / 60f);
+                BeamMG.Simulation.Float3 start = vehicle.Center;
+                float maxHorizontal = 0f;
+                for (int i = 0; i < 300; i++)
+                {
+                    vehicle.Step(1f / 60f);
+                    BeamMG.Simulation.Float3 p = vehicle.Center;
+                    float dx = p.X - start.X;
+                    float dz = p.Z - start.Z;
+                    maxHorizontal = MathF.Max(maxHorizontal, MathF.Sqrt(dx * dx + dz * dz));
+                }
+                Assert.That(vehicle.Center.IsFinite, Is.True);
+                Assert.That(maxHorizontal, Is.LessThan(0.08f),
+                    $"la voiture ne doit pas ramper au repos sans frein : {maxHorizontal:0.000} m");
+
+                // Le maintien doit se relâcher dès qu'on accélère.
+                float startZ = vehicle.Center.Z;
+                vehicle.Throttle = 1f;
+                for (int i = 0; i < 120; i++)
+                    vehicle.Step(1f / 60f);
+                float moved = MathF.Abs(vehicle.Center.Z - startZ);
+                Assert.That(moved, Is.GreaterThan(0.5f),
+                    "le maintien à l'arrêt ne doit pas empêcher le démarrage");
+            }
+            finally
+            {
+                vehicle.Throttle = 0f;
                 controller.InputEnabled = true;
                 controller.AutoSimulate = true;
             }

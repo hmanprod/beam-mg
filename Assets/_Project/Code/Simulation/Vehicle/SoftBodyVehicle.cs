@@ -138,6 +138,16 @@ namespace BeamMG.Simulation.Vehicle
         public float EngineReactionTorqueScale = 0.35f;
         public float LastEngineReactionTorque { get; private set; }
 
+        // --- Maintien automatique à l'arrêt (pas de creeping BVA) ---
+        /// <summary>Immobilise le véhicule à basse vitesse quand gaz et frein sont relâchés.</summary>
+        public bool AutoHoldEnabled = true;
+        /// <summary>Vitesse maximale (m/s) sous laquelle le maintien s'active.</summary>
+        public float AutoHoldMaxSpeed = 0.8f;
+        /// <summary>Fraction de frein appliquée automatiquement pour tenir l'arrêt.</summary>
+        public float AutoHoldBrakeFraction = 0.5f;
+        /// <summary>Amortissement horizontal (1/s) du maintien à l'arrêt.</summary>
+        public float AutoHoldDamping = 2.0f;
+
         // --- Roues détachables (2C) : un impact localisé à proximité d'une
         // roue (mur ≥ 10 m/s, sol ≥ 16 m/s) l'arrache du châssis ---
         public float WheelDetachImpactSpeed = 12f;
@@ -903,6 +913,27 @@ namespace BeamMG.Simulation.Vehicle
             float longitudinalSpeed = Float3.Dot(velocity, wheelForward);
             float lateralSpeed = Float3.Dot(velocity, wheelRight);
             float slipAngle = MathF.Atan2(lateralSpeed, MathF.Abs(longitudinalSpeed) + 1f);
+
+            // Maintien à l'arrêt : sans gaz ni frein, la boîte auto ne doit pas
+            // faire ramper la voiture (ni la laisser dériver sur son élan résiduel).
+            bool autoHold = AutoHoldEnabled &&
+                            Throttle <= 0.01f && Brake <= 0.01f && Handbrake <= 0.01f &&
+                            MathF.Abs(Powertrain.WheelTorque) < 0.2f &&
+                            MathF.Abs(longitudinalSpeed) < AutoHoldMaxSpeed;
+            if (autoHold)
+            {
+                freeRolling = false;
+                brakeTorque = MathF.Max(
+                    brakeTorque,
+                    MaxBrakeForce * radius * Clamp01(AutoHoldBrakeFraction));
+                Float3 groundVelocity = anchor.Velocity - normal * Float3.Dot(anchor.Velocity, normal);
+                if (groundVelocity.SqrMagnitude > 1e-8f)
+                {
+                    World.AddForce(
+                        wheel.Anchor,
+                        groundVelocity * (-normalForce * MathF.Max(0f, AutoHoldDamping)));
+                }
+            }
 
             // Roue libre (ni moteur, ni frein) : elle suit exactement la route.
             // Sans ça, son inertie semi-implicite la faisait traîner et créait

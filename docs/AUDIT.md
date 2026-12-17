@@ -351,14 +351,20 @@ l'art pass.
   - ISO 4138 skidpad, braquage constant 0,16, vitesses cibles 10/14/18/22 m/s :
     rayons 27,2 / 27,7 / 37,9 / 51,2 m (sous-virage positif), accélération
     latérale jusqu'à 8,8 m/s², Up.Y ≥ 0,8.
-  - ISO 7401 step steer 0,25 à 16 m/s : yaw établi 0,68 rad/s, max 0,74
-    rad/s (dépassement ~9 %), t90 ~0,37 s, réponse bornée.
+  - ISO 7401 step steer 0,20 à 16 m/s : yaw établi 0,67 rad/s, max 0,77
+    rad/s (dépassement ~15 %), t90 ~0,53 s, réponse bornée.
   - ISO 3888-1 double changement de voie à 18 m/s (suivi de voie bouclé,
     déport cible 3,5 m) : déport max 3,8 m, retour voie -0,11 m, cap final
     ~0,00 rad, cap max 0,17 rad, vitesse min 16,6 m/s, Up.Y min 1,00.
 - Recalibrage : seuil gravier/asphalte 0,5 → 0,4 m (la traînée raccourcit
   davantage le freinage sur sol glissant). Limite connue : le prototype
   caisse-boîte oscille encore légèrement au repos (pas la Mistral).
+- Maintien à l'arrêt (anti-creeping BVA) : `SoftBodyVehicle.AutoHoldEnabled`,
+  sous 0,8 m/s avec gaz/frein/frein à main relâchés et couple moteur nul,
+  `ApplyWheel` applique un frein automatique (fraction 0,5) et un amortissement
+  horizontal (2,0) aux roues au sol ; la voiture reste immobile sans frein
+  (dérive < 1 cm sur 10 s) et le maintien se relâche au démarrage. Test
+  PlayMode `Mistral_AtRest_NoCreepWithoutBrake_AutoHoldReleasesOnThrottle`.
 
 ### P3 — noyau fait
 - `BeamMG.Gameplay` : `GameSettings` (JSON `settings.json` dans
@@ -482,9 +488,14 @@ l'art pass.
   badge Hirochi, baguettes latérales plastique `sidetrim_b`, bavettes arrière,
   essuie-glace arrière, volant et pare-soleil ; catégorisation
   `tailgate_glass` corrigée en `Glass` dans `build_mistral_definition.py`
-  (elle était classée `Tailgate` et ne se brisait jamais). Le skinner passe de
-  45 à **53 sous-objets** ; capture `docs/captures/mistral-body-complete.png` ;
-  test `Mistral_TailgateGlass_HasVisualBindingAndShatters`.
+  (elle était classée `Tailgate` et ne se brisait jamais). **Sens des faces
+  inversé** (miroir de repère `(x,z,y) → (-x,z,-y)`) corrigé dans
+  `dae2obj_config.py` : les faces étaient orientées vers l'intérieur pour les
+  portières, quarter panels arrière, vitres, baguettes, optiques et lettrages,
+  ce qui les faisait disparaître au backface-culling URP (portières/arrière
+  semblaient n'avoir que l'intérieur). Le skinner passe de 45 à **53
+  sous-objets** ; capture `docs/captures/mistral-body-complete.png` ; test
+  `Mistral_TailgateGlass_HasVisualBindingAndShatters`.
 - Crash 94 km/h vérifié en live : 4 roues arrachées, 4 débris, HUD
   `Roues au sol : 0/4 · 4 arrachée(s)`.
 - **Non fait (reporté)** : coût des 53 sous-objets skinnés (point 12 de

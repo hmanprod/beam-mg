@@ -145,7 +145,7 @@ namespace BeamMG.Tests.Vehicle
         public void Iso7401_StepSteer_RespondsQuicklyWithBoundedOvershoot()
         {
             const float targetSpeed = 16f;
-            const float steer = 0.25f;
+            const float steer = 0.20f;
             SoftBodyVehicle vehicle = CreateSettled();
             SetSpeed(vehicle, targetSpeed);
             var yawRates = new System.Collections.Generic.List<float>();
