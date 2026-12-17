@@ -368,6 +368,16 @@ l'art pass.
   déformés (capture `docs/captures/mistral-crash-deformation.png`). Les
   seuils de détachement des pièces/roues restent portés par les attaches et
   les tests PlayMode existants. Test `Mistral_ModerateCrash_ProducesVisibleStructuralDeformation`.
+- Centre de masse et transferts de charge : `CenterOfMass` massique du composant
+  principal (BFS sur beams non cassés, exclut les pièces détachées) remplace la
+  moyenne géométrique ; `ActiveMass` et `Tire.NominalLoad` mis à jour au
+  détachement. Couple `(contact sol − ancrage) × force pneu` appliqué en
+  forces verticales pures aux ancrages (`ApplyChassisCouple`,
+  `ContactPatchMomentScale = 1` sur définitions, 0 sur le prototype de test
+  pour préserver ses tests ISO). Mesures Mistral : freinage avant
+  4 670 → ~7 100 N / arrière ~5 000 → ~2 300 N ; virage droite extérieur
+  ~7 170 N vs intérieur ~2 230 N. Braquage max Mistral 0,5 → 0,56 rad.
+  Test PlayMode `LoadTransferPlayModeTests.Mistral_LoadTransfer_CoGAndDetachedPartMass`.
 - Audio pneu réaliste : le crissement permanent en virage venait d'un seuil
   latéral à 0,09 rad et d'une boucle à deux sinus fixes (buzzer tonal). Nouveau
   calcul pur `TireSlipAudio.ScreechIntensity` : seuil latéral

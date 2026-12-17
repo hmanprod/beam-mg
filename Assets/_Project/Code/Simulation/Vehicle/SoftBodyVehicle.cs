@@ -125,7 +125,7 @@ namespace BeamMG.Simulation.Vehicle
         public float MaxDriveForce = 7000f;
         public float MaxBrakeForce = 16000f;
         public float MaxHandbrakeForce = 24000f;
-        public float MaxSteerAngle = 0.5f;
+        public float MaxSteerAngle = 0.56f;
 
         // --- Aérodynamique (P2) : traînée et appui, appliqués aux nodes d'ancrage ---
         public float AirDensity = 1.225f;
@@ -144,6 +144,14 @@ namespace BeamMG.Simulation.Vehicle
         // --- Couple de réaction moteur sur le châssis (P2) ---
         public float EngineReactionTorqueScale = 0.35f;
         public float LastEngineReactionTorque { get; private set; }
+
+        /// <summary>
+        /// Applique le couple équivalent (contact sol − ancrage) × force pneu
+        /// pour que le transfert de charge (plongée/roulis) soit physique.
+        /// </summary>
+        public bool ContactPatchMomentEnabled = true;
+        /// <summary>Échelle du couple contact/ancrage (0.5 = compromis stabilité prototype/Mistral).</summary>
+        public float ContactPatchMomentScale = 1f;
 
         // --- Maintien automatique à l'arrêt (pas de creeping BVA) ---
         /// <summary>Immobilise le véhicule à basse vitesse quand gaz et frein sont relâchés.</summary>
@@ -176,6 +184,13 @@ namespace BeamMG.Simulation.Vehicle
         public event Action<int, WheelSubPart> WheelSubPartDetached;
 
         private float _totalMass;
+        private float _activeMass;
+        private float[] _coupleXs;
+        private float[] _coupleZs;
+        private int[] _coupleAnchors;
+        private bool[] _mainComponent = System.Array.Empty<bool>();
+        private int _processedBrokenBeamsForMass = -1;
+        private int[] _massBfsQueue = System.Array.Empty<int>();
         private int _drivenWheelCount;
         private int _frontWheelCount;
         private int _rearWheelCount;
@@ -244,7 +259,8 @@ namespace BeamMG.Simulation.Vehicle
 
             _sampledCompression = new float[Wheels.Length];
 
-            Tire.NominalLoad = _totalMass * 9.81f / Math.Max(1, Wheels.Length);
+            RefreshMassDistribution();
+            Tire.NominalLoad = MathF.Max(1f, _activeMass) * 9.81f / Math.Max(1, Wheels.Length);
             Tire.RefreshPeaks();
 
             RefreshWheelGeometry();
@@ -298,15 +314,129 @@ namespace BeamMG.Simulation.Vehicle
             }
         }
 
-        public Float3 Center
+        /// <summary>
+        /// Centre de masse massique des nodes du composant principal du
+        /// châssis (les pièces détachées et débris sont exclus). Remplace
+        /// l'ancienne moyenne géométrique pour la caméra, le reset et les repères.
+        /// </summary>
+        public Float3 CenterOfMass
         {
             get
             {
-                Float3 center = Float3.Zero;
+                EnsureMassDistribution();
+                if (_mainComponent.Length != World.NodeCount)
+                    return GeometricCenter();
+                Float3 weighted = Float3.Zero;
+                float massSum = 0f;
                 for (int i = 0; i < World.NodeCount; i++)
-                    center += World.Nodes[i].Position;
-                return center / World.NodeCount;
+                {
+                    if (!_mainComponent[i])
+                        continue;
+                    float inverseMass = World.Nodes[i].InverseMass;
+                    if (inverseMass <= 0f)
+                        continue;
+                    float mass = 1f / inverseMass;
+                    weighted += World.Nodes[i].Position * mass;
+                    massSum += mass;
+                }
+                return massSum > 1e-6f ? weighted / massSum : GeometricCenter();
             }
+        }
+
+        /// <summary>Masse (kg) du composant principal connecté au châssis.</summary>
+        public float ActiveMass
+        {
+            get
+            {
+                EnsureMassDistribution();
+                return _activeMass;
+            }
+        }
+
+        public Float3 Center => CenterOfMass;
+
+        private Float3 GeometricCenter()
+        {
+            Float3 center = Float3.Zero;
+            for (int i = 0; i < World.NodeCount; i++)
+                center += World.Nodes[i].Position;
+            return World.NodeCount > 0 ? center / World.NodeCount : Float3.Zero;
+        }
+
+        private void EnsureMassDistribution()
+        {
+            if (World == null)
+                return;
+            if (_mainComponent.Length != World.NodeCount ||
+                _processedBrokenBeamsForMass != World.BrokenBeamCount)
+                RefreshMassDistribution();
+        }
+
+        public void RefreshMassDistribution()
+        {
+            int nodeCount = World.NodeCount;
+            if (_mainComponent.Length != nodeCount)
+                _mainComponent = new bool[nodeCount];
+            if (_massBfsQueue.Length != nodeCount)
+                _massBfsQueue = new int[nodeCount];
+            for (int i = 0; i < nodeCount; i++)
+                _mainComponent[i] = false;
+            _processedBrokenBeamsForMass = World.BrokenBeamCount;
+
+            // Composant principal : BFS depuis le premier node mobile (châssis)
+            // en suivant les beams non cassés.
+            int root = -1;
+            for (int i = 0; i < nodeCount; i++)
+            {
+                if (World.Nodes[i].InverseMass > 0f)
+                {
+                    root = i;
+                    break;
+                }
+            }
+            if (root < 0)
+            {
+                _activeMass = 0f;
+                return;
+            }
+
+            int head = 0, tail = 0;
+            _massBfsQueue[tail++] = root;
+            _mainComponent[root] = true;
+            // Listes d'adjacence construites à la volée par balayage des beams
+            // (343 nodes / 2023 beams : coût uniquement au chargement/dégât).
+            while (head < tail)
+            {
+                int node = _massBfsQueue[head++];
+                for (int b = 0; b < World.BeamCount; b++)
+                {
+                    ref SoftBodyBeam beam = ref World.BeamAt(b);
+                    if (beam.IsBroken)
+                        continue;
+                    int other = -1;
+                    if (beam.NodeA == node)
+                        other = beam.NodeB;
+                    else if (beam.NodeB == node)
+                        other = beam.NodeA;
+                    if (other < 0 || _mainComponent[other])
+                        continue;
+                    _mainComponent[other] = true;
+                    _massBfsQueue[tail++] = other;
+                }
+            }
+
+            float mass = 0f;
+            for (int i = 0; i < nodeCount; i++)
+            {
+                if (!_mainComponent[i])
+                    continue;
+                float inverseMass = World.Nodes[i].InverseMass;
+                if (inverseMass > 0f)
+                    mass += 1f / inverseMass;
+            }
+            _activeMass = mass;
+            Tire.NominalLoad = MathF.Max(1f, _activeMass) * 9.81f / Math.Max(1, Wheels.Length);
+            Tire.RefreshPeaks();
         }
 
         public Float3 Size
@@ -351,6 +481,7 @@ namespace BeamMG.Simulation.Vehicle
         {
             World.RepairAllBeams();
             World.PrepareHinges();
+            RefreshMassDistribution();
             World.ResetToRest();
             Float3 offset = center - Center;
             World.Translate(offset);
@@ -433,6 +564,8 @@ namespace BeamMG.Simulation.Vehicle
 
             World.Step(deltaTime);
             UpdateWheelDamage();
+            if (_processedBrokenBeamsForMass != World.BrokenBeamCount)
+                RefreshMassDistribution();
 
             for (int i = 0; i < Wheels.Length; i++)
             {
@@ -1059,9 +1192,82 @@ namespace BeamMG.Simulation.Vehicle
             wheel.SlipAngle = slipAngle;
             wheel.SlipRatio = slipRatio;
 
-            World.AddForce(
-                wheel.Anchor,
-                wheelForward * longitudinalForce + wheelRight * lateralForce);
+            Float3 tireForce = wheelForward * longitudinalForce + wheelRight * lateralForce;
+            World.AddForce(wheel.Anchor, tireForce);
+
+            // La force pneu s'exerce au contact sol, sous le centre de gravité :
+            // on applique la force au node d'ancrage + le couple équivalent
+            // (contact − ancrage) × F pour obtenir le vrai transfert de charge
+            // (plongée au freinage, roulis extérieur en virage).
+            if (ContactPatchMomentEnabled && tireForce.SqrMagnitude > 1e-6f && normalForce > 0f)
+            {
+                Float3 contactPoint = wheelCenter - normal * radius;
+                Float3 arm = contactPoint - World.Nodes[wheel.Anchor].Position;
+                ApplyChassisCouple(
+                    Float3.Cross(arm, tireForce) * MathF.Max(0f, ContactPatchMomentScale));
+            }
+        }
+
+        private void ApplyChassisCouple(Float3 worldTorque)
+        {
+            // Couple pur par forces verticales sur les ancrages des roues
+            // encore attachées : somme des forces nulle, moments tangage/roulis.
+            int count = 0;
+            float[] xs = _coupleXs;
+            float[] zs = _coupleZs;
+            int[] anchors = _coupleAnchors;
+            if (xs == null || xs.Length != Wheels.Length)
+            {
+                xs = new float[Wheels.Length];
+                zs = new float[Wheels.Length];
+                anchors = new int[Wheels.Length];
+                _coupleXs = xs;
+                _coupleZs = zs;
+                _coupleAnchors = anchors;
+            }
+            Float3 com = CenterOfMass;
+            float meanX = 0f, meanZ = 0f;
+            for (int i = 0; i < Wheels.Length; i++)
+            {
+                Wheel wheel = Wheels[i];
+                if (wheel.IsDetached)
+                    continue;
+                int anchor = wheel.Anchor;
+                if (anchor < 0 || anchor >= World.NodeCount)
+                    continue;
+                Float3 relative = World.Nodes[anchor].Position - com;
+                float x = Float3.Dot(relative, Right);
+                float z = Float3.Dot(relative, Forward);
+                xs[count] = x;
+                zs[count] = z;
+                anchors[count] = anchor;
+                meanX += x;
+                meanZ += z;
+                count++;
+            }
+            if (count < 2)
+                return;
+            meanX /= count;
+            meanZ /= count;
+            float denomRoll = 0f, denomPitch = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float dx = xs[i] - meanX;
+                float dz = zs[i] - meanZ;
+                denomRoll += dx * dx;
+                denomPitch += dz * dz;
+            }
+            float rollTorque = Float3.Dot(worldTorque, Forward);
+            float pitchTorque = Float3.Dot(worldTorque, Right);
+            float kRoll = denomRoll > 1e-4f ? rollTorque / denomRoll : 0f;
+            float kPitch = denomPitch > 1e-4f ? -pitchTorque / denomPitch : 0f;
+            if (MathF.Abs(kRoll) < 1e-5f && MathF.Abs(kPitch) < 1e-5f)
+                return;
+            for (int i = 0; i < count; i++)
+            {
+                float fy = kRoll * (xs[i] - meanX) + kPitch * (zs[i] - meanZ);
+                World.AddForce(anchors[i], Up * fy);
+            }
         }
 
         private float ComputeAbsScale(float slipRatio)
@@ -1296,6 +1502,8 @@ namespace BeamMG.Simulation.Vehicle
             world.Iterations = 6;
 
             var vehicle = new SoftBodyVehicle(world, wheels, definition.Engine);
+            vehicle.ContactPatchMomentScale =
+                definition.ContactPatchMomentScale > 0f ? definition.ContactPatchMomentScale : 1f;
             vehicle.NodeSourceMean = new Float3(meanX, meanY, meanZ);
             if (definition.AntiRollFront > 0f)
                 vehicle.AntiRollFront = definition.AntiRollFront;
@@ -1434,6 +1642,10 @@ namespace BeamMG.Simulation.Vehicle
             };
 
             var vehicle = new SoftBodyVehicle(world, wheels);
+            // Le prototype caisse-boîte reste la mule des tests ISO historiques :
+            // on garde son braquage et son transfert de charge d'origine.
+            vehicle.MaxSteerAngle = 0.5f;
+            vehicle.ContactPatchMomentScale = 0f;
 
             for (int i = 0; i < wheels.Length; i++)
             {

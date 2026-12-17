@@ -34,6 +34,8 @@ namespace BeamMG.Simulation.Vehicle
         public float DifferentialPreload;
         public float DifferentialMaxLockTorque;
         public TransmissionMode TransmissionMode;
+        /// <summary>Échelle du couple de transfert de charge au contact pneu (1 = physique).</summary>
+        public float ContactPatchMomentScale = 1f;
 
         // Inventaire des pièces (étape 2A : métadonnées visuelles ;
         // nodes/beams propres par pièce aux étapes 2B/2C).
