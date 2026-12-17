@@ -24,6 +24,9 @@ namespace BeamMG.Simulation.SoftBody
         /// <summary>Déformation relative au-delà de laquelle le beam casse.</summary>
         public float BreakStrain;
 
+        /// <summary>Valeur d'origine de BreakStrain (restaurée par RepairAllBeams).</summary>
+        public float InitialBreakStrain;
+
         public bool IsBroken;
     }
 }

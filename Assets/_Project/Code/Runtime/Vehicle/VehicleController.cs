@@ -988,6 +988,7 @@ namespace BeamMG.Runtime.Vehicle
             {
                 int detachedCount = 0;
                 int shatteredCount = 0;
+                int hingedCount = 0;
                 string lastBroken = null;
                 for (int i = 0; i < Vehicle.PartStates.Length; i++)
                 {
@@ -1002,10 +1003,16 @@ namespace BeamMG.Runtime.Vehicle
                         shatteredCount++;
                         lastBroken = ShortPartName(part.Id);
                     }
+                    else if (part.IsHinged)
+                    {
+                        hingedCount++;
+                    }
                 }
 
                 partsText = $"Pièces : {Vehicle.PartStates.Length} suivies · {detachedCount} détachée(s) · {shatteredCount} brisée(s)";
-                if (lastBroken != null)
+                if (hingedCount > 0)
+                    partsText += $" · {hingedCount} ouvrante(s)";
+                else if (lastBroken != null)
                     partsText += $" · {lastBroken}";
             }
 

@@ -127,6 +127,21 @@ namespace BeamMG.Simulation.SoftBody
         /// la pièce se détache.
         /// </summary>
         public bool ProgressiveDetachment = true;
+
+        /// <summary>
+        /// Charnières 2C : les ouvrants (portes, capot, malle) qui atteignent
+        /// leur seuil d'attaches rompues restent retenus par deux attaches
+        /// (axe) et une butée fragile, au lieu de s'envoler immédiatement.
+        /// Désactivé par défaut pour les tests de détachement génériques ;
+        /// activé par SoftBodyVehicle.CreateFromDefinition.
+        /// </summary>
+        public bool HingesEnabled;
+
+        /// <summary>Résistance des deux beams de charnière (sous 5 = encore cassables).</summary>
+        public float HingeBeamBreakStrain = 4.5f;
+
+        /// <summary>Résistance de la butée d'ouverture (cède quand l'ouvrant s'ouvre).</summary>
+        public float HingeStrapBreakStrain = 1.2f;
         public float DetachBridgeFraction = 0.5f;
 
         public int NodeCount => _nodeCount;
@@ -191,6 +206,92 @@ namespace BeamMG.Simulation.SoftBody
                 };
                 _parts[i].ResetState();
             }
+        }
+
+        /// <summary>
+        /// Désigne à l'avance l'axe de charnière des ouvrants (paire d'attaches
+        /// à l'extrémité de la pièce, la plus éloignée de son centroïde) et
+        /// protège ces deux attaches pour qu'elles survivent aux petits chocs.
+        /// À appeler après SetParts et après RepairAllBeams.
+        /// </summary>
+        public void PrepareHinges()
+        {
+            if (!HingesEnabled)
+                return;
+            for (int i = 0; i < _parts.Length; i++)
+                DesignateHinge(_parts[i]);
+        }
+
+        private void DesignateHinge(SoftBodyPart part)
+        {
+            if (part == null || !part.CanHinge)
+                return;
+
+            var candidates = new System.Collections.Generic.List<int>(part.AttachBeams.Length);
+            for (int k = 0; k < part.AttachBeams.Length; k++)
+            {
+                int beamIndex = part.AttachBeams[k];
+                if (beamIndex < 0 || beamIndex >= _beamCount)
+                    continue;
+                ref SoftBodyBeam beam = ref _beams[beamIndex];
+                if (IsPartNode(part, beam.NodeA) == IsPartNode(part, beam.NodeB))
+                    continue;
+                candidates.Add(beamIndex);
+            }
+            if (candidates.Count < 3)
+                return;
+
+            Float3 centroid = Float3.Zero;
+            for (int i = 0; i < candidates.Count; i++)
+                centroid += _nodes[PartEndpoint(part, candidates[i])].Position;
+            centroid = centroid / candidates.Count;
+
+            if (!FindHingePair(part, candidates, centroid, out int bestA, out int bestB))
+                return;
+
+            part.HingeBeams = new[] { bestA, bestB };
+            for (int k = 0; k < 2; k++)
+            {
+                ref SoftBodyBeam beam = ref _beams[part.HingeBeams[k]];
+                beam.BreakStrain = MathF.Max(beam.BreakStrain, HingeBeamBreakStrain);
+            }
+        }
+
+        private bool FindHingePair(
+            SoftBodyPart part,
+            System.Collections.Generic.List<int> candidates,
+            Float3 centroid,
+            out int bestA,
+            out int bestB)
+        {
+            bestA = -1;
+            bestB = -1;
+            float bestScore = float.MinValue;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                int a = candidates[i];
+                int partA = PartEndpoint(part, a);
+                int bodyA = BodyEndpoint(part, a);
+                float distanceA = (_nodes[partA].Position - centroid).Magnitude;
+                for (int j = i + 1; j < candidates.Count; j++)
+                {
+                    int b = candidates[j];
+                    int partB = PartEndpoint(part, b);
+                    int bodyB = BodyEndpoint(part, b);
+                    // Deux attaches partageant un node ne forment pas un axe.
+                    if (partA == partB || bodyA == bodyB)
+                        continue;
+                    float distanceB = (_nodes[partB].Position - centroid).Magnitude;
+                    float score = (distanceA + distanceB) * 0.5f;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestA = a;
+                        bestB = b;
+                    }
+                }
+            }
+            return bestA >= 0 && bestB >= 0;
         }
 
         public ref SoftBodyNode NodeAt(int index) => ref _nodes[index];
@@ -288,6 +389,7 @@ namespace BeamMG.Simulation.SoftBody
                 ref SoftBodyBeam beam = ref _beams[i];
                 beam.IsBroken = false;
                 beam.RestLength = beam.InitialRestLength;
+                beam.BreakStrain = beam.InitialBreakStrain;
                 _maxStrain[i] = 0f;
             }
 
@@ -563,6 +665,7 @@ namespace BeamMG.Simulation.SoftBody
                 Damping = Clamp01(damping),
                 YieldStrain = Math.Max(0f, yieldStrain),
                 BreakStrain = Math.Max(0f, breakStrain),
+                InitialBreakStrain = Math.Max(0f, breakStrain),
                 IsBroken = false,
             };
             return _beamCount++;
@@ -1512,10 +1615,43 @@ namespace BeamMG.Simulation.SoftBody
                     continue;
                 }
 
+                // Pièce déjà sur charnière : tant que les deux beams d'axe
+                // tiennent, elle reste attachée (elle peut s'ouvrir) ; si un
+                // beam d'axe casse, elle se détache complètement.
+                if (part.IsHinged)
+                {
+                    bool hingeIntact = true;
+                    for (int k = 0; k < part.HingeBeams.Length; k++)
+                    {
+                        int hingeBeam = part.HingeBeams[k];
+                        if (hingeBeam < 0 || hingeBeam >= _beamCount || _beams[hingeBeam].IsBroken)
+                        {
+                            hingeIntact = false;
+                            break;
+                        }
+                    }
+
+                    if (hingeIntact)
+                    {
+                        part.BrokenAttachCount = CountBrokenAttaches(part);
+                        continue;
+                    }
+
+                    part.IsHinged = false;
+                }
+
                 float fraction = ClampValue(part.DetachFraction, 0.01f, 1f);
                 int threshold = Math.Max(1, (int)Math.Ceiling(total * fraction));
                 if (broken < threshold)
                     continue;
+
+                // Charnière : l'ouvrant reste retenu par deux attaches au lieu
+                // de s'envoler au premier seuil atteint.
+                if (HingesEnabled && part.CanHinge && TryHingePart(part))
+                {
+                    part.BrokenAttachCount = CountBrokenAttaches(part);
+                    continue;
+                }
 
                 // Rupture en chaîne des attaches restantes.
                 for (int k = 0; k < total; k++)
@@ -1526,9 +1662,135 @@ namespace BeamMG.Simulation.SoftBody
                 }
 
                 part.BrokenAttachCount = total;
+                part.IsHinged = false;
                 part.IsDetached = true;
                 PartBroken?.Invoke(part);
             }
+        }
+
+        private int CountBrokenAttaches(SoftBodyPart part)
+        {
+            int broken = 0;
+            for (int k = 0; k < part.AttachBeams.Length; k++)
+            {
+                int beamIndex = part.AttachBeams[k];
+                if (beamIndex >= 0 && beamIndex < _beamCount && _beams[beamIndex].IsBroken)
+                    broken++;
+            }
+            return broken;
+        }
+
+        private static bool IsPartNode(SoftBodyPart part, int nodeIndex)
+        {
+            for (int i = 0; i < part.Nodes.Length; i++)
+            {
+                if (part.Nodes[i] == nodeIndex)
+                    return true;
+            }
+            return false;
+        }
+
+        private int PartEndpoint(SoftBodyPart part, int beamIndex)
+        {
+            ref SoftBodyBeam beam = ref _beams[beamIndex];
+            return IsPartNode(part, beam.NodeA) ? beam.NodeA : beam.NodeB;
+        }
+
+        private int BodyEndpoint(SoftBodyPart part, int beamIndex)
+        {
+            ref SoftBodyBeam beam = ref _beams[beamIndex];
+            return IsPartNode(part, beam.NodeA) ? beam.NodeB : beam.NodeA;
+        }
+
+        /// <summary>
+        /// Transforme le détachement d'un ouvrant en charnière : garde les deux
+        /// attaches les plus proches l'une de l'autre (l'arête de charnière),
+        /// fragilise l'attache la plus éloignée (butée d'ouverture) et casse
+        /// les autres. Retourne false si la géométrie ne s'y prête pas.
+        /// </summary>
+        private bool TryHingePart(SoftBodyPart part)
+        {
+            var intact = new System.Collections.Generic.List<int>(part.AttachBeams.Length);
+            for (int k = 0; k < part.AttachBeams.Length; k++)
+            {
+                int beamIndex = part.AttachBeams[k];
+                if (beamIndex < 0 || beamIndex >= _beamCount || _beams[beamIndex].IsBroken)
+                    continue;
+                ref SoftBodyBeam beam = ref _beams[beamIndex];
+                if (IsPartNode(part, beam.NodeA) == IsPartNode(part, beam.NodeB))
+                    continue;
+                intact.Add(beamIndex);
+            }
+            if (intact.Count < 3)
+                return false;
+
+            int bestA = -1;
+            int bestB = -1;
+            bool designated = part.HingeBeams.Length == 2 &&
+                              intact.Contains(part.HingeBeams[0]) &&
+                              intact.Contains(part.HingeBeams[1]);
+            if (designated)
+            {
+                bestA = part.HingeBeams[0];
+                bestB = part.HingeBeams[1];
+            }
+            else
+            {
+                // Repli géométrique : arête la plus éloignée du centroïde des
+                // points d'attache de la pièce.
+                Float3 centroid = Float3.Zero;
+                for (int i = 0; i < intact.Count; i++)
+                    centroid += _nodes[PartEndpoint(part, intact[i])].Position;
+                centroid = centroid / intact.Count;
+                if (!FindHingePair(part, intact, centroid, out bestA, out bestB))
+                    return false;
+            }
+
+            Float3 hingeMid = (_nodes[PartEndpoint(part, bestA)].Position +
+                               _nodes[PartEndpoint(part, bestB)].Position) * 0.5f;
+            int strap = -1;
+            float farthest = -1f;
+            for (int i = 0; i < intact.Count; i++)
+            {
+                int candidate = intact[i];
+                if (candidate == bestA || candidate == bestB)
+                    continue;
+                float distance = (_nodes[PartEndpoint(part, candidate)].Position - hingeMid).Magnitude;
+                if (distance > farthest)
+                {
+                    farthest = distance;
+                    strap = candidate;
+                }
+            }
+            if (strap < 0)
+                return false;
+
+            for (int i = 0; i < intact.Count; i++)
+            {
+                int beamIndex = intact[i];
+                ref SoftBodyBeam beam = ref _beams[beamIndex];
+                if (beamIndex == bestA || beamIndex == bestB)
+                {
+                    beam.BreakStrain = MathF.Max(beam.BreakStrain, HingeBeamBreakStrain);
+                }
+                else if (beamIndex == strap)
+                {
+                    // Fragilisation relative : la butée doit céder avant
+                    // l'axe, même quand son seuil d'origine est déjà bas.
+                    beam.BreakStrain = MathF.Max(
+                        0.003f,
+                        MathF.Min(beam.BreakStrain * 0.5f, HingeStrapBreakStrain));
+                }
+                else
+                {
+                    BreakBeam(beamIndex);
+                }
+            }
+
+            part.IsHinged = true;
+            part.HingeBeams = new[] { bestA, bestB };
+            part.StrapBeam = strap;
+            return true;
         }
 
         private void RecordDamageFromMarkedNodes()

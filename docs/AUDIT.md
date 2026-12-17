@@ -355,7 +355,7 @@ l'art pass.
   optiques chaudes émissives, feux arrière rouges émissifs, intérieur sombre,
   mécanique métallique ; captures dans `docs/captures/`.
 
-### P1 2C — fait (hors charnières)
+### P1 2C — fait (charnières incluses)
 - Roues détachables : `Wheel.IsDetached`, `SoftBodyVehicle.UpdateWheelDamage`
   (impact node mémorisé par le solveur dans un rayon de 0,8 m autour du centre
   de roue ; mur ≥ 12 m/s, sol ≥ 22 m/s), événement `WheelDetached`, compteur
@@ -366,15 +366,28 @@ l'art pass.
 - Feux : matériaux `headlight`/`highbeam`/`foglight` émissifs allumés,
   `taillight` rouges pilotés par `Brake`/`Handbrake` (`BrakeLightIntensity`
   0,2 → 2,6 ; `TaillightMaterialCount` = 2 sur la Mistral).
-- Tests : `WheelDamageTests` (6 EditMode : impact localisé, seuil, événement,
-  crash frontal réel, roulage/burnout/slalom sans détachement, reset) +
-  `Parts2CPlayModeTests` (2 PlayMode sur la Mistral : crash 94 km/h → roue +
-  débris puis reset, émission des feux au freinage).
+- Charnières (portes, capot, malle) : `SoftBodyWorld.PrepareHinges` choisit
+  l'axe de charnière (paire d'attaches de part et de caisse distinctes, la plus
+  éloignée du centroïde des points d'attache de la pièce) et protège ses deux
+  beams (`HingeBeamBreakStrain = 4.5`) ; les attaches de serrure restent
+  fragiles. Au seuil de 50 % (`TryHingePart`), la pièce passe `IsHinged` :
+  l'axe et une butée fragilisée restent, toutes les autres attaches cassent ;
+  la butée cède à l'ouverture, un axe cassé détache complètement la pièce.
+  `BreakStrain` d'origine restauré par `RepairAllBeams`, axe redésigné par
+  `Reset`. HUD : `· n ouvrante(s)`. Vérifié en live : capot sur charnière après
+  choc (55/58 attaches cassées, axe intact) et capot maintenu au seuil par
+  rupture contrôlée ; capture `docs/captures/parts-2c-hinges.png`.
+- Tests : `WheelDamageTests` (6 EditMode) + `HingeTests` (7 EditMode : seuil,
+  butée/axe, capot/malle, ailes, désactivation, préparation de l'axe, reset) +
+  `Parts2CPlayModeTests` (3 PlayMode sur la Mistral : crash 94 km/h → roue +
+  débris puis reset, capot sur charnière puis reset, émission des feux au
+  freinage).
 - Crash 94 km/h vérifié en live : 4 roues arrachées, 4 débris, HUD
   `Roues au sol : 0/4 · 4 arrachée(s)`.
-- **Non fait (reporté)** : charnières/limites (portes, capot, malle restent
-  des pièces libres une fois détachées), disques/étriers séparés (fondus dans
-  le visuel de roue), textures URP (aucune texture dans le lab local).
+- **Non fait (reporté)** : limites/ouverture interactive des ouvrants (la
+  charnière est passive : elle retient et laisse pendre, sans angle piloté),
+  disques/étriers séparés (fondus dans le visuel de roue), textures URP
+  (aucune texture dans le lab local).
 
 ### P0/P1 restant
 - 2B : débris autonomes poolés + budget, libération des bindings, mesure perf
@@ -382,7 +395,7 @@ l'art pass.
   l'éditeur — au-dessus du budget 16,6 ms avec le rendu ; Burst runtime ou
   réduction du jeu de pièces à arbitrer), tests de détachement dédiés, capture
   visuelle de crash.
-- 2C restant : charnières/limites (portes, capot, malle), disques/étriers
+- 2C restant : limites/ouverture interactive des ouvrants, disques/étriers
   détachables séparément, matériaux URP avec textures, coût 45 meshes.
 - P2 restant : contacts véhicule-véhicule continus (swept/broad-phase), scénario
   skidpad ISO 4138 chiffré (rayon vs vitesse), step steer ISO 7401 et double

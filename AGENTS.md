@@ -235,7 +235,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   `VehicleScenarioRunner` (accélération, captures PNG, rapport JSON) + bascule
   de map `MapHub` (`MapHubPlayModeTests`).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (126 tests EditMode + 13 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (133 tests EditMode + 14 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -301,7 +301,7 @@ Unity -batchmode -projectPath . -executeMethod BuildScript.BuildWindows -quit
 
 Détail, estimations et risques : `docs/ETUDE.md`.
 
-État au 2026-12-14 : spike solveur, véhicule prototype, scène de test,
+État au 2026-12-17 : spike solveur, véhicule prototype, scène de test,
 **Mistral local**, **skinning mesh**, **modèle pneu Pacejka compact** (inspiré
 des principes VDrift, clean-room : glissement pur/combiné, charge, carrossage,
 résistance au roulement) + ABS/TC, **suspension/direction phase 2** (bounce et
@@ -338,7 +338,7 @@ piloté par régime/charge/embrayage/rapports + grincement, roulement par surfac
 via `SurfaceZone`, vent, crash sur impact, craquement `BeamBroken`), **caméra
 libre via la touche C** (souris orbite, défilement 2 doigts/molette zoome, curseur
 verrouillé) et **MCP Unity CLI**
-validés (126 tests EditMode + 13 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+validés (133 tests EditMode + 14 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 roues visuelles 0,185 m + jante centrées sur le node d'ancrage (suivent les ailes
 déformées ; mesh ré-aligné horizontalement sur les nodes via `NodeSourceMean`),
 centre de roue rafraîchi après le pas solveur (supprime le retard visuel d'un pas :
@@ -375,7 +375,7 @@ friction par surface sont opérationnels et vérifiés en live. **Circuit de tes
 des surfaces** : scène `SurfaceCircuit.unity` (« Pamela », tracé TORCS Palmela
 redessiné ×2, 2 844 m, 39 m de marge au sol) avec 4 secteurs (Asphalte → Humide
 → Gravier → Terre) et split-µ asphalte/terre sur les 124 m finaux ; `MapHub`
-(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 126 tests EditMode + 13 tests
+(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 133 tests EditMode + 14 tests
 PlayMode verts (2026-12-17) ; `RoadMeshBuilder` corrigé (ligne droite et
 connecteur de TestMap visibles). **Pièces (2A)** : OBJ régénéré avec groupes
 sémantiques par pièce (45 sous-objets : portes, capot, malle, pare-chocs, ailes,
@@ -394,7 +394,7 @@ X détachée(s) · Y brisée(s) ». Mute global partagé (`GameAudio`, survit à
 (mur ≥ 12 m/s, sol ≥ 22 m/s ; `Wheel.IsDetached`, `WheelDebris`, compteur HUD
 `Roues au sol : x/4 · n arrachée(s)`, reset restauré), feux émissifs pilotés
 par le freinage (`BrakeLightIntensity`), palette URP par famille de matériaux.
-Charnières/limites des ouvrants : non faites (reportées). **P2** : aéro
+**Charnières 2C** : `SoftBodyWorld.PrepareHinges` désigne l'axe (paire d'attaches distinctes la plus éloignée du centroïde des attaches de la pièce) et protège ses deux beams (`HingeBeamBreakStrain = 4.5`, toujours sous `StructuralBreakStrain = 5`) ; au seuil de 50 %, `TryHingePart` garde l'axe et une butée fragilisée (`×0.5`, plafonnée à 1,2), casse les autres attaches, puis la pièce reste `IsHinged` tant que l'axe tient ; la butée cède à l'ouverture, un axe cassé détache la pièce (`PartBroken`). `RepairAllBeams` restaure `BreakStrain` d'origine, `SoftBodyVehicle.Reset` ré-désigne l'axe après réparation. HUD : `· n ouvrante(s)`. Limites/ouverture interactive des ouvrants : non faites (reportées). **P2** : aéro
 (traînée + appui), réaction moteur, relaxation pneu, sous-pas proportionnels
 au pas, `DrivingRealismTests`. **P3** : `BeamMG.Gameplay` (`GameSettings` JSON,
 `DrivingChallengeTracker` 0–100 / 100–0, `GameDirector` pause `Échap` +

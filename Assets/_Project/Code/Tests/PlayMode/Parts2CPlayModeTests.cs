@@ -84,6 +84,70 @@ namespace BeamMG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Mistral_Hood_HalfAttachesBroken_StaysHinged_ResetRestoresIt()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            controller.InputEnabled = false;
+            SoftBodyVehicle vehicle = controller.Vehicle;
+            BeamMG.Simulation.SoftBody.SoftBodyPart hood = null;
+            for (int i = 0; i < vehicle.PartStates.Length; i++)
+            {
+                if (vehicle.PartStates[i].Id == "kajzercolt_hood")
+                    hood = vehicle.PartStates[i];
+            }
+            Assert.That(hood, Is.Not.Null, "pièce capot absente de la Mistral");
+            Assert.That(hood.HingeBeams.Length, Is.EqualTo(2),
+                "le capot doit avoir un axe de charnière désigné au chargement");
+
+            try
+            {
+                int target = (int)System.Math.Ceiling(hood.AttachBeams.Length * 0.5f);
+                int broken = 0;
+                for (int k = 0; k < hood.AttachBeams.Length && broken < target; k++)
+                {
+                    int beamIndex = hood.AttachBeams[k];
+                    if (beamIndex == hood.HingeBeams[0] || beamIndex == hood.HingeBeams[1])
+                        continue;
+                    if (vehicle.World.Beams[beamIndex].IsBroken)
+                        continue;
+                    vehicle.World.BreakBeam(beamIndex);
+                    broken++;
+                }
+                vehicle.Step(1f / 60f);
+                yield return null;
+
+                Assert.That(hood.IsHinged, Is.True, "le capot doit rester sur charnière au seuil");
+                Assert.That(hood.IsDetached, Is.False, "le capot ne doit pas s'envoler au seuil");
+                for (int k = 0; k < hood.HingeBeams.Length; k++)
+                    Assert.That(vehicle.World.Beams[hood.HingeBeams[k]].IsBroken, Is.False,
+                        "les attaches d'axe doivent tenir");
+
+                controller.ResetToSpawn();
+                yield return null;
+                Assert.That(hood.IsHinged, Is.False, "Reset doit refermer le capot");
+                Assert.That(hood.IsDetached, Is.False);
+                Assert.That(hood.HingeBeams.Length, Is.EqualTo(2),
+                    "Reset doit redésigner l'axe de charnière");
+                for (int k = 0; k < hood.AttachBeams.Length; k++)
+                    Assert.That(vehicle.World.Beams[hood.AttachBeams[k]].IsBroken, Is.False,
+                        "Reset doit réparer toutes les attaches du capot");
+            }
+            finally
+            {
+                controller.InputEnabled = true;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Mistral_Taillights_EmissionIncreasesUnderBraking()
         {
             SceneManager.LoadScene("TestMap");

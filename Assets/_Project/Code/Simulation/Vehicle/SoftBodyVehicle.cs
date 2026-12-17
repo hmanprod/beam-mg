@@ -173,6 +173,8 @@ namespace BeamMG.Simulation.Vehicle
             World.Iterations = 4;
             World.SubstepsReferenceDeltaTime = 1f / 60f;
             World.ProgressiveDetachment = true;
+            // Les ouvrants s'ouvrent sur charnière avant de se détacher (2C).
+            World.HingesEnabled = true;
             // Fluage plastique modéré : une collision plie sans étirer la
             // caisse de façon irréaliste.
             World.PlasticCreep = 0.03f;
@@ -321,6 +323,7 @@ namespace BeamMG.Simulation.Vehicle
         public void Reset(Float3 center)
         {
             World.RepairAllBeams();
+            World.PrepareHinges();
             World.ResetToRest();
             Float3 offset = center - Center;
             World.Translate(offset);
@@ -1259,7 +1262,10 @@ namespace BeamMG.Simulation.Vehicle
 
             PartStates = states.ToArray();
             if (PartStates.Length > 0)
+            {
                 World.SetParts(PartStates);
+                World.PrepareHinges();
+            }
         }
 
         private static int[] MapBeamIndices(int[] source, int[] beamToWorld)
