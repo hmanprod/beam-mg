@@ -73,6 +73,9 @@ namespace BeamMG.Runtime.Vehicle
         public float BrakeLightIntensity { get; private set; } = 0.2f;
         private GameObject _modelInstance;
         private Transform _modelRoot;
+        private int _convertedMaterialCount;
+        /// <summary>Nombre de matériaux URP uniques après cache (Mistral : 17).</summary>
+        public int ConvertedMaterialCount => _convertedMaterialCount;
         private VehicleMeshSkinner _meshSkinner;
         private Vector3 _modelLocalPosition;
         private Vector3 _initialCenter;
@@ -898,13 +901,25 @@ namespace BeamMG.Runtime.Vehicle
             _modelInstance.transform.localScale = Vector3.one;
 
             EnsureModelUvs(_modelInstance);
+            // Un seul matériau URP converti par matériau source (17 sur la
+            // Mistral pour 59 slots) : partage les instances entre sous-objets
+            // pour le batching/SRP batcher et évite les allocations en double.
             MeshRenderer[] renderers = _modelInstance.GetComponentsInChildren<MeshRenderer>();
+            var convertedCache = new System.Collections.Generic.Dictionary<string, Material>();
+            _convertedMaterialCount = 0;
             for (int i = 0; i < renderers.Length; i++)
             {
                 Material[] materials = renderers[i].sharedMaterials;
                 for (int m = 0; m < materials.Length; m++)
                 {
-                    Material converted = ToUrpMaterial(materials[m]);
+                    Material source = materials[m];
+                    string key = source != null ? source.name : string.Empty;
+                    if (!convertedCache.TryGetValue(key, out Material converted))
+                    {
+                        converted = ToUrpMaterial(source);
+                        convertedCache[key] = converted;
+                        _convertedMaterialCount++;
+                    }
                     materials[m] = converted;
                     if (converted != null &&
                         converted.HasProperty("_EmissionColor") &&

@@ -77,6 +77,45 @@ namespace BeamMG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Mistral_Materials_AreSharedAcrossRenderers()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.2f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            Transform model = controller.transform.Find("MistralModelRoot/MistralModel");
+            Assert.That(model, Is.Not.Null);
+            MeshRenderer[] renderers = model.GetComponentsInChildren<MeshRenderer>();
+            int slots = 0;
+            var unique = new System.Collections.Generic.HashSet<Material>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Material[] materials = renderers[i].sharedMaterials;
+                for (int m = 0; m < materials.Length; m++)
+                {
+                    if (materials[m] == null)
+                        continue;
+                    slots++;
+                    unique.Add(materials[m]);
+                }
+            }
+            TestContext.WriteLine($"matériaux Mistral : {unique.Count} uniques pour {slots} slots " +
+                                  $"(ConvertedMaterialCount={controller.ConvertedMaterialCount})");
+            Assert.That(unique.Count, Is.LessThan(slots),
+                "les sous-objets doivent partager leurs matériaux URP");
+            Assert.That(unique.Count, Is.LessThanOrEqualTo(25),
+                "trop de matériaux URP uniques (cache par matériau source attendu)");
+            Assert.That(controller.ConvertedMaterialCount, Is.EqualTo(unique.Count),
+                "le compteur doit refléter les matériaux réellement uniques");
+        }
+
+        [UnityTest]
         public IEnumerator Mistral_Renderers_ReceiveUvsAndTextures()
         {
             SceneManager.LoadScene("TestMap");

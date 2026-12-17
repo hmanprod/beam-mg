@@ -459,7 +459,10 @@ l'art pass.
   local n'en a pas (skinner et ordre des sommets inchangés) ; `ToUrpMaterial`
   recopie d'éventuelles textures source puis applique les textures originales
   par famille (carrosserie, intérieur, mécanique) et les matériaux de roue sont
-  texturés. Capture avant/après : `parts-2c-wheel-parts.png` et
+  texturés. Cache de conversion par matériau source (`convertedCache` dans
+  `TryLoadMistralModel`) : **17 matériaux URP uniques pour 59 slots** sur la
+  Mistral (mutualisation/batching, `ConvertedMaterialCount`) au lieu d'une
+  instance par slot. Capture avant/après : `parts-2c-wheel-parts.png` et
   `art-2c-mistral-textures.png`.
 - Tests : `WheelDamageTests` (6 EditMode) + `HingeTests` (7 EditMode) +
   `WheelSubPartTests` (6 EditMode : seuils disque/étrier/roue, impacts
@@ -470,12 +473,14 @@ l'art pass.
   94 km/h → roue + débris puis reset, capot sur charnière puis reset, ouvrants
   O ouverts/fermés sans dégât puis reset, éclats de verre puis reset, optique
   éteint puis rallumé au reset, sous-pièces de roue en débris séparés puis
-  reset, émission des feux au freinage) + `ArtPassPlayModeTests` (2 PlayMode :
+  reset, émission des feux au freinage) + `ArtPassPlayModeTests` (3 PlayMode :
   UV + textures des sous-parties de roue, UV + textures sur les renderers
-  Mistral).
+  Mistral, matériaux URP mutualisés entre sous-objets).
 - Crash 94 km/h vérifié en live : 4 roues arrachées, 4 débris, HUD
   `Roues au sol : 0/4 · 4 arrachée(s)`.
-- **Non fait (reporté)** : coût des 45 meshes (point 12 de l'audit). La
+- **Non fait (reporté)** : coût des 45 meshes (point 12 de l'audit) : les
+  matériaux URP sont mutualisés (17 uniques / 59 slots) mais le skinner fait
+  encore 45 `SetVertices` et un `RecalculateNormals` périodique par frame. La
   charnière passive de crash reste non pilotée (seuls les ouvrants sains
   s'ouvrent) ; les éclats de verre sont des losanges simples sans fragmentation
   procédurale du maillage de vitre.
@@ -486,8 +491,8 @@ l'art pass.
   l'éditeur — au-dessus du budget 16,6 ms avec le rendu ; Burst runtime ou
   réduction du jeu de pièces à arbitrer), tests de détachement dédiés, capture
   visuelle de crash.
-- 2C restant : coût des 45 meshes (point 12), fragmentation plus fine des
-  vitres en éclats si besoin.
+- 2C restant : coût des 45 sous-objets skinnés (SetVertices/normales, point 12 ;
+  matériaux désormais mutualisés), fragmentation plus fine des vitres si besoin.
 - P2 restant : Burst runtime (contacts continus et scénarios ISO 4138 / 7401 /
   3888-1 sont faits).
 - P3 restant : UI Toolkit (menus IMGUI pour l'instant), scénarios de défi
