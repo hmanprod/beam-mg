@@ -31,8 +31,12 @@ namespace BeamMG.Runtime.Maps
         private float _armedAt;
         private float _nextVehicleLookup;
         private bool _travelling;
+        private AsyncOperation _loadOperation;
+        private float _loadStartedAt;
         private bool _missingSceneReported;
         private GUIStyle _portalLabelStyle;
+        private GUIStyle _loadingTitleStyle;
+        private GUIStyle _loadingInfoStyle;
 
         private void Start()
         {
@@ -77,7 +81,14 @@ namespace BeamMG.Runtime.Maps
                 Travel();
         }
 
-        /// <summary>Charge l'autre scène de map (F1 ou franchissement du portail).</summary>
+        /// <summary>Chargement asynchrone en cours (overlay de chargement affiché).</summary>
+        public bool IsTravelling => _travelling;
+
+        /// <summary>
+        /// Charge l'autre scène de map en asynchrone (F1 ou portail) : la
+        /// scène courante reste affichée avec un overlay « Chargement… » et
+        /// une barre de progression jusqu'à l'activation de la nouvelle scène.
+        /// </summary>
         public void Travel()
         {
             if (_travelling)
@@ -96,19 +107,44 @@ namespace BeamMG.Runtime.Maps
             }
 
             _travelling = true;
-            SceneManager.LoadScene(OtherScene);
+            _loadStartedAt = Time.unscaledTime;
+            _loadOperation = SceneManager.LoadSceneAsync(OtherScene, LoadSceneMode.Single);
+            if (_loadOperation == null)
+            {
+                // Repli (build sans chargement asynchrone) : chargement direct.
+                SceneManager.LoadScene(OtherScene);
+            }
         }
 
         private void OnGUI()
         {
             if (_portalLabelStyle == null)
             {
+                _loadingTitleStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 28,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                };
+                _loadingTitleStyle.normal.textColor = Color.white;
+                _loadingInfoStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 15,
+                    alignment = TextAnchor.MiddleCenter,
+                };
+                _loadingInfoStyle.normal.textColor = new Color(0.85f, 0.92f, 1f);
                 _portalLabelStyle = new GUIStyle(GUI.skin.label)
                 {
                     fontSize = 13,
                     alignment = TextAnchor.MiddleCenter,
                 };
                 _portalLabelStyle.normal.textColor = Color.white;
+            }
+
+            if (_travelling)
+            {
+                DrawLoadingOverlay();
+                return;
             }
 
             // Bandeau en haut à droite : le HUD du véhicule occupe le haut à gauche.
@@ -134,6 +170,30 @@ namespace BeamMG.Runtime.Maps
                         $"▼ {OtherLabel} (portail)", _portalLabelStyle);
                 }
             }
+        }
+
+        private void DrawLoadingOverlay()
+        {
+            GUI.color = new Color(0.03f, 0.05f, 0.08f, 0.82f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            float progress = _loadOperation != null ? Mathf.Clamp01(_loadOperation.progress / 0.9f) : 0f;
+            // Petite animation si l'opération est déjà à 90 % (activation en cours).
+            float pulse = 0.5f + 0.5f * Mathf.Sin((Time.unscaledTime - _loadStartedAt) * 5f);
+            float w = 420f;
+            float barX = (Screen.width - w) * 0.5f;
+            float barY = Screen.height * 0.5f + 30f;
+            GUI.Label(new Rect(barX, barY - 82f, w, 40f), $"Chargement de {OtherLabel}…", _loadingTitleStyle);
+            GUI.Box(new Rect(barX, barY, w, 18f), GUIContent.none);
+            GUI.color = new Color(0.35f, 0.75f, 1f, 0.95f);
+            GUI.DrawTexture(new Rect(barX + 2f, barY + 2f, (w - 4f) * Mathf.Max(0.05f, progress), 14f),
+                Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            string status = _loadOperation != null && _loadOperation.progress >= 0.9f
+                ? "Activation de la scène" + new string('.', 1 + (int)(pulse * 2.99f))
+                : $"{Mathf.RoundToInt(progress * 100f)} %";
+            GUI.Label(new Rect(barX, barY + 26f, w, 24f), status, _loadingInfoStyle);
         }
     }
 }

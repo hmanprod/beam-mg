@@ -5,7 +5,8 @@
         "BeamMG.Simulation",
         "BeamMG.Runtime",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "BeamMG.Gameplay"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

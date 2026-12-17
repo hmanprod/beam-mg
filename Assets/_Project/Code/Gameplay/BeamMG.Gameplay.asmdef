@@ -3,7 +3,8 @@
     "rootNamespace": "BeamMG.Gameplay",
     "references": [
         "BeamMG.Simulation",
-        "BeamMG.Runtime"
+        "BeamMG.Runtime",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
