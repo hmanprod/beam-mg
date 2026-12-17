@@ -252,6 +252,51 @@ namespace BeamMG.Runtime.Vehicle
             return names;
         }
 
+        /// <summary>Renderer skinné d'une pièce (par nom de sous-objet).</summary>
+        public bool TryGetPartRenderer(string partName, out Renderer renderer)
+        {
+            for (int i = 0; i < _bindings.Count; i++)
+            {
+                if (string.Equals(_bindings[i].PartName, partName, StringComparison.OrdinalIgnoreCase))
+                {
+                    renderer = _bindings[i].Renderer;
+                    return renderer != null;
+                }
+            }
+            renderer = null;
+            return false;
+        }
+
+        /// <summary>Boîte englobante monde actuelle d'une pièce skinnée (éclats de verre).</summary>
+        public bool TryGetPartWorldBounds(string partName, out Bounds worldBounds)
+        {
+            worldBounds = default;
+            for (int i = 0; i < _bindings.Count; i++)
+            {
+                MeshBinding binding = _bindings[i];
+                if (!string.Equals(binding.PartName, partName, StringComparison.OrdinalIgnoreCase) ||
+                    binding.Mesh == null || binding.Renderer == null)
+                    continue;
+                Bounds local = binding.Mesh.bounds;
+                Matrix4x4 matrix = binding.Renderer.transform.localToWorldMatrix;
+                Vector3 min = Vector3.positiveInfinity;
+                Vector3 max = Vector3.negativeInfinity;
+                for (int c = 0; c < 8; c++)
+                {
+                    Vector3 corner = local.center + new Vector3(
+                        (c & 1) == 0 ? -local.extents.x : local.extents.x,
+                        (c & 2) == 0 ? -local.extents.y : local.extents.y,
+                        (c & 4) == 0 ? -local.extents.z : local.extents.z);
+                    Vector3 world = matrix.MultiplyPoint3x4(corner);
+                    min = Vector3.Min(min, world);
+                    max = Vector3.Max(max, world);
+                }
+                worldBounds = new Bounds((min + max) * 0.5f, max - min);
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>Catégorie d'une pièce par son nom (Door, Hood, Bumper, ...).</summary>
         public bool HasPart(string partName)
         {

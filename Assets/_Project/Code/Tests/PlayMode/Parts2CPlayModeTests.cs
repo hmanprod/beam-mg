@@ -181,6 +181,168 @@ namespace BeamMG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Mistral_GlassShatter_SpawnsShardsAndResetRestoresIt()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            controller.InputEnabled = false;
+            SoftBodyVehicle vehicle = controller.Vehicle;
+            try
+            {
+                BeamMG.Simulation.SoftBody.SoftBodyPart glass = null;
+                for (int i = 0; i < vehicle.PartStates.Length; i++)
+                {
+                    var candidate = vehicle.PartStates[i];
+                    if (candidate.IsGlass && candidate.Nodes.Length == 0 &&
+                        candidate.AttachBeams.Length > 0)
+                    {
+                        glass = candidate;
+                        break;
+                    }
+                }
+                Assert.That(glass, Is.Not.Null, "aucune vitre fragile sans nodes propres");
+
+                int shardsBefore = controller.GlassShardSpawnCount;
+                vehicle.World.BreakBeam(glass.AttachBeams[0]);
+                vehicle.Step(1f / 60f);
+                yield return null;
+                yield return null;
+
+                Assert.That(glass.IsShattered, Is.True, "la vitre doit se briser au premier beam fragile");
+                Assert.That(controller.GlassShardSpawnCount, Is.GreaterThan(shardsBefore),
+                    "la casse doit créer des éclats de verre");
+                WheelDebris[] debris = Object.FindObjectsByType<WheelDebris>(FindObjectsSortMode.None);
+                int shardObjects = 0;
+                for (int i = 0; i < debris.Length; i++)
+                {
+                    if (debris[i].gameObject.name.StartsWith("GlassShard_"))
+                        shardObjects++;
+                }
+                Assert.That(shardObjects, Is.GreaterThan(0),
+                    "les éclats doivent exister comme objets visibles dans la scène");
+
+                controller.ResetToSpawn();
+                yield return null;
+                yield return null;
+
+                Assert.That(glass.IsShattered, Is.False, "Reset doit restaurer la vitre");
+                Assert.That(controller.GlassShardSpawnCount, Is.EqualTo(0));
+                WheelDebris[] afterReset =
+                    Object.FindObjectsByType<WheelDebris>(FindObjectsSortMode.None);
+                int remainingShards = 0;
+                for (int i = 0; i < afterReset.Length; i++)
+                {
+                    if (afterReset[i].gameObject.name.StartsWith("GlassShard_"))
+                        remainingShards++;
+                }
+                Assert.That(remainingShards, Is.EqualTo(0),
+                    "Reset doit nettoyer les éclats de verre");
+            }
+            finally
+            {
+                controller.InputEnabled = true;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Mistral_BrokenLight_ExtinguishesEmission_ResetRestoresIt()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            controller.InputEnabled = false;
+            SoftBodyVehicle vehicle = controller.Vehicle;
+            try
+            {
+                BeamMG.Simulation.SoftBody.SoftBodyPart light = null;
+                for (int i = 0; i < vehicle.PartStates.Length; i++)
+                {
+                    var candidate = vehicle.PartStates[i];
+                    if (candidate.IsLight && candidate.AttachBeams.Length > 0)
+                    {
+                        light = candidate;
+                        break;
+                    }
+                }
+                Assert.That(light, Is.Not.Null, "aucun optique sémantique sur la Mistral");
+
+                MeshRenderer renderer = FindPartRenderer(controller, light.Id);
+                Assert.That(renderer, Is.Not.Null, $"renderer de {light.Id} introuvable");
+                Assert.That(HasActiveEmission(renderer.sharedMaterials), Is.True,
+                    "l'optique doit émettre avant la casse");
+                Assert.That(controller.ExtinguishedLightCount, Is.EqualTo(0));
+
+                for (int k = 0; k < light.AttachBeams.Length; k++)
+                    vehicle.World.BreakBeam(light.AttachBeams[k]);
+                vehicle.Step(1f / 60f);
+                yield return null;
+                yield return null;
+
+                Assert.That(light.IsDetached || light.IsShattered, Is.True);
+                Assert.That(controller.ExtinguishedLightCount, Is.GreaterThan(0),
+                    "un optique détaché ou brisé doit être éteint");
+                Assert.That(HasActiveEmission(renderer.sharedMaterials), Is.False,
+                    "l'émission de l'optique cassé doit être coupée");
+
+                controller.ResetToSpawn();
+                yield return null;
+                yield return null;
+
+                Assert.That(controller.ExtinguishedLightCount, Is.EqualTo(0));
+                Assert.That(HasActiveEmission(renderer.sharedMaterials), Is.True,
+                    "Reset doit rallumer l'optique");
+            }
+            finally
+            {
+                controller.InputEnabled = true;
+            }
+        }
+
+        private static MeshRenderer FindPartRenderer(VehicleController controller, string partId)
+        {
+            Transform model = controller.transform.Find("MistralModelRoot/MistralModel");
+            if (model == null)
+                return null;
+            MeshRenderer[] renderers = model.GetComponentsInChildren<MeshRenderer>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i].name == partId ||
+                    renderers[i].name.StartsWith(partId, System.StringComparison.Ordinal))
+                    return renderers[i];
+            }
+            return null;
+        }
+
+        private static bool HasActiveEmission(Material[] materials)
+        {
+            for (int i = 0; i < materials.Length; i++)
+            {
+                Material material = materials[i];
+                if (material == null || !material.HasProperty("_EmissionColor"))
+                    continue;
+                if (material.IsKeywordEnabled("_EMISSION") &&
+                    material.GetColor("_EmissionColor").maxColorComponent > 0.01f)
+                    return true;
+            }
+            return false;
+        }
+
+        [UnityTest]
         public IEnumerator Mistral_WheelSubParts_DetachAsSeparateDebris_ResetRestoresThem()
         {
             SceneManager.LoadScene("TestMap");

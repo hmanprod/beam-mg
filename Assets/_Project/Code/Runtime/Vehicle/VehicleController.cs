@@ -43,6 +43,23 @@ namespace BeamMG.Runtime.Vehicle
         private Material _rimMaterial;
         private Material _discMaterial;
         private Material _caliperMaterial;
+        private Material _glassShardMaterial;
+        private Mesh _glassShardMesh;
+        private struct LightSwap
+        {
+            public Renderer Renderer;
+            public int Slot;
+            public Material Original;
+            public Material Broken;
+        }
+        private readonly System.Collections.Generic.List<LightSwap> _lightSwaps =
+            new System.Collections.Generic.List<LightSwap>();
+        private readonly System.Collections.Generic.HashSet<string> _extinguishedLights =
+            new System.Collections.Generic.HashSet<string>();
+        /// <summary>Nombre de pièces d'optique éteintes (remis à zéro par Reset).</summary>
+        public int ExtinguishedLightCount { get; private set; }
+        /// <summary>Nombre d'éclats de verre créés depuis le dernier Reset.</summary>
+        public int GlassShardSpawnCount { get; private set; }
         private Transform[] _spinRoots = System.Array.Empty<Transform>();
         private Transform[] _discVisuals = System.Array.Empty<Transform>();
         private Transform[] _caliperVisuals = System.Array.Empty<Transform>();
@@ -120,6 +137,11 @@ namespace BeamMG.Runtime.Vehicle
                 new Color(0.38f, 0.39f, 0.41f), 0.86f, 0.48f);
             _caliperMaterial = CreateTexturedMaterial("caliper_red", "rally_paint", null,
                 new Color(0.68f, 0.12f, 0.08f), 0.2f, 0.58f);
+            _glassShardMaterial = CreateMaterial(new Color(0.28f, 0.46f, 0.58f));
+            if (_glassShardMaterial.HasProperty("_Metallic"))
+                _glassShardMaterial.SetFloat("_Metallic", 0.35f);
+            if (_glassShardMaterial.HasProperty("_Smoothness"))
+                _glassShardMaterial.SetFloat("_Smoothness", 0.9f);
 
             ChassisVisual = CreateChassisVisual();
             WheelVisuals = new Transform[vehicle.Wheels.Length];
@@ -145,6 +167,7 @@ namespace BeamMG.Runtime.Vehicle
 
             Vehicle.WheelDetached += OnWheelDetached;
             Vehicle.WheelSubPartDetached += OnWheelSubPartDetached;
+            Vehicle.PartBroken += OnPartBroken;
             SyncVisualSnapshots();
             UpdateVisuals(1f);
         }
@@ -155,6 +178,7 @@ namespace BeamMG.Runtime.Vehicle
             {
                 Vehicle.WheelDetached -= OnWheelDetached;
                 Vehicle.WheelSubPartDetached -= OnWheelSubPartDetached;
+                Vehicle.PartBroken -= OnPartBroken;
             }
         }
 
@@ -407,7 +431,9 @@ namespace BeamMG.Runtime.Vehicle
                 return;
 
             Vehicle.Reset(ToFloat3(SpawnPosition));
+            RestoreBrokenLights();
             RestoreDetachedWheelVisuals();
+            GlassShardSpawnCount = 0;
             _accumulator = 0f;
             SyncVisualSnapshots();
             UpdateVisuals(1f);
@@ -567,6 +593,162 @@ namespace BeamMG.Runtime.Vehicle
         /// Détache le visuel de la roue et en fait un débris balistique simple
         /// (gravité, rebond au sol, roulis, disparition après quelques secondes).
         /// </summary>
+        private void OnPartBroken(BeamMG.Simulation.SoftBody.SoftBodyPart part)
+        {
+            if (part == null)
+                return;
+            if (part.IsShattered && part.IsGlass)
+                SpawnGlassShards(part.Id);
+            if (part.IsLight || string.Equals(part.Category, "Light", System.StringComparison.OrdinalIgnoreCase))
+                ExtinguishLight(part.Id);
+        }
+
+        private void EnsureGlassShardAssets()
+        {
+            if (_glassShardMesh != null)
+                return;
+            _glassShardMesh = new Mesh { name = "GlassShardDiamond" };
+            Vector3[] vertices =
+            {
+                new Vector3(-0.5f, -0.18f, 0f),
+                new Vector3(0.08f, -0.5f, 0f),
+                new Vector3(0.5f, 0.24f, 0f),
+                new Vector3(-0.16f, 0.46f, 0f),
+                new Vector3(-0.5f, -0.18f, 0f),
+                new Vector3(0.08f, -0.5f, 0f),
+                new Vector3(0.5f, 0.24f, 0f),
+                new Vector3(-0.16f, 0.46f, 0f),
+            };
+            int[] triangles =
+            {
+                0, 1, 2, 0, 2, 3,
+                4, 6, 5, 4, 7, 6,
+            };
+            _glassShardMesh.vertices = vertices;
+            _glassShardMesh.triangles = triangles;
+            _glassShardMesh.RecalculateNormals();
+            _glassShardMesh.RecalculateBounds();
+        }
+
+        /// <summary>
+        /// Vitre brisée : remplace le sous-objet masqué par une pluie d'éclats
+        /// balistiques (petits losanges de verre) qui rebondissent puis
+        /// disparaissent, nettoyés au Reset.
+        /// </summary>
+        private void SpawnGlassShards(string partId)
+        {
+            if (_meshSkinner == null || !_meshSkinner.IsInitialized)
+                return;
+            if (!_meshSkinner.TryGetPartWorldBounds(partId, out Bounds bounds))
+                return;
+            EnsureGlassShardAssets();
+
+            uint hash = 2166136261u;
+            for (int i = 0; i < partId.Length; i++)
+                hash = (hash ^ partId[i]) * 16777619u;
+            var rng = new System.Random((int)(hash & 0x7fffffff));
+
+            float span = Mathf.Max(0.3f, bounds.size.x + bounds.size.y + bounds.size.z);
+            int count = Mathf.Clamp(Mathf.RoundToInt(span * 4.5f), 8, 20);
+            Vector3 baseVelocity = ToVector3(Vehicle.Forward) * (Vehicle.Speed * 0.5f);
+            for (int i = 0; i < count; i++)
+            {
+                float rx = (float)rng.NextDouble();
+                float ry = (float)rng.NextDouble();
+                float rz = (float)rng.NextDouble();
+                Vector3 offset = new Vector3(
+                    (rx - 0.5f) * bounds.size.x * 0.85f,
+                    (ry - 0.5f) * bounds.size.y * 0.85f,
+                    (rz - 0.5f) * bounds.size.z * 0.85f);
+                float size = Mathf.Lerp(0.05f, 0.11f, (float)rng.NextDouble());
+                float spin = ((float)rng.NextDouble() - 0.5f) * 16f;
+
+                var shard = new GameObject($"GlassShard_{partId}_{i}");
+                shard.transform.position = bounds.center + offset;
+                shard.transform.rotation = Quaternion.Euler(rx * 360f, ry * 360f, rz * 360f);
+                shard.transform.localScale = new Vector3(size * 1.45f, size * 0.85f, 1f);
+                shard.AddComponent<MeshFilter>().sharedMesh = _glassShardMesh;
+                MeshRenderer renderer = shard.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = _glassShardMaterial;
+                WheelDebris debris = shard.AddComponent<WheelDebris>();
+                debris.Lifetime = 8f;
+                debris.Restitution = 0.32f;
+                debris.GroundFriction = 0.75f;
+                Vector3 burst = new Vector3(
+                    (rx - 0.5f) * 2.4f, 0.5f + ry * 1.8f, (rz - 0.5f) * 2.4f);
+                debris.Initialize(baseVelocity + burst, spin, 0.02f, Vehicle.World.GroundHeight);
+                _looseDebris.Add(shard);
+                GlassShardSpawnCount++;
+            }
+        }
+
+        /// <summary>Optique détaché/brisé : éteint l'émission du sous-objet seul.</summary>
+        private void ExtinguishLight(string partId)
+        {
+            if (_meshSkinner == null || !_meshSkinner.IsInitialized ||
+                _extinguishedLights.Contains(partId))
+                return;
+            if (!_meshSkinner.TryGetPartRenderer(partId, out Renderer renderer))
+                return;
+
+            Material[] materials = renderer.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                Material material = materials[i];
+                if (material == null || !material.HasProperty("_EmissionColor"))
+                    continue;
+                string lower = material.name.ToLowerInvariant();
+                if (!lower.Contains("light") && !lower.Contains("beam") &&
+                    !lower.Contains("signal") && !lower.Contains("chmsl"))
+                    continue;
+                var broken = new Material(material) { name = material.name + "_broken" };
+                Color off = lower.Contains("taillight")
+                    ? new Color(0.18f, 0.03f, 0.03f, 1f)
+                    : new Color(0.08f, 0.08f, 0.09f, 1f);
+                broken.color = off;
+                if (broken.HasProperty("_BaseColor"))
+                    broken.SetColor("_BaseColor", off);
+                broken.SetColor("_EmissionColor", Color.black);
+                broken.DisableKeyword("_EMISSION");
+                _lightSwaps.Add(new LightSwap
+                {
+                    Renderer = renderer,
+                    Slot = i,
+                    Original = material,
+                    Broken = broken,
+                });
+                materials[i] = broken;
+                changed = true;
+            }
+            if (!changed)
+                return;
+            renderer.sharedMaterials = materials;
+            _extinguishedLights.Add(partId);
+            ExtinguishedLightCount++;
+        }
+
+        private void RestoreBrokenLights()
+        {
+            for (int i = 0; i < _lightSwaps.Count; i++)
+            {
+                LightSwap swap = _lightSwaps[i];
+                if (swap.Renderer == null)
+                    continue;
+                Material[] materials = swap.Renderer.sharedMaterials;
+                if (swap.Slot >= 0 && swap.Slot < materials.Length)
+                {
+                    materials[swap.Slot] = swap.Original;
+                    swap.Renderer.sharedMaterials = materials;
+                }
+                if (swap.Broken != null)
+                    Destroy(swap.Broken);
+            }
+            _lightSwaps.Clear();
+            _extinguishedLights.Clear();
+            ExtinguishedLightCount = 0;
+        }
+
         private void OnWheelDetached(int index)
         {
             if (index < 0 || index >= WheelVisuals.Length)
