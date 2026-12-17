@@ -138,6 +138,16 @@ namespace BeamMG.Simulation.Vehicle
         public float EngineReactionTorqueScale = 0.35f;
         public float LastEngineReactionTorque { get; private set; }
 
+        // --- Roues détachables (2C) : un impact localisé à proximité d'une
+        // roue (mur ≥ 10 m/s, sol ≥ 16 m/s) l'arrache du châssis ---
+        public float WheelDetachImpactSpeed = 12f;
+        public float WheelDetachGroundImpactSpeed = 22f;
+        public float WheelDetachRadius = 0.8f;
+        /// <summary>Nombre de roues arrachées (remis à zéro par Reset).</summary>
+        public int DetachedWheelCount { get; private set; }
+        /// <summary>Émis (index de roue) au pas exact où une roue est arrachée.</summary>
+        public event Action<int> WheelDetached;
+
         private float _totalMass;
         private int _drivenWheelCount;
         private int _frontWheelCount;
@@ -326,7 +336,11 @@ namespace BeamMG.Simulation.Vehicle
                 wheel.AngularVelocity = 0f;
                 wheel.DriveTorque = 0f;
                 wheel.IsGrounded = false;
+                wheel.IsDetached = false;
+                wheel.DetachVelocity = Float3.Zero;
+                wheel.DetachSpin = 0f;
             }
+            DetachedWheelCount = 0;
 
             Throttle = 0f;
             Brake = 0f;
@@ -382,10 +396,13 @@ namespace BeamMG.Simulation.Vehicle
                 ApplyWheel(Wheels[i], deltaTime);
 
             World.Step(deltaTime);
+            UpdateWheelDamage();
 
             for (int i = 0; i < Wheels.Length; i++)
             {
                 Wheel wheel = Wheels[i];
+                if (wheel.IsDetached)
+                    continue;
                 wheel.SpinAngle += wheel.AngularVelocity * deltaTime;
 
                 // Recentrer la roue sur son node d'ancrage APRÈS le pas du
@@ -652,8 +669,73 @@ namespace BeamMG.Simulation.Vehicle
             World.AddForce(Wheels[rightIndex].Anchor, Up * -force);
         }
 
+        /// <summary>
+        /// Arrache une roue lorsqu'un node proche de son centre vient de subir
+        /// un impact assez violent (mur ≥ WheelDetachImpactSpeed, sol ≥
+        /// WheelDetachGroundImpactSpeed). Un simple roulage, un tête-à-queue ou
+        /// un frein à main ne déclenchent jamais rien : seul un impact réel
+        /// mémorisé par le solveur compte.
+        /// </summary>
+        private void UpdateWheelDamage()
+        {
+            if (WheelDetachRadius <= 0f || WheelDetachImpactSpeed <= 0f)
+                return;
+
+            float region2 = WheelDetachRadius * WheelDetachRadius;
+            for (int w = 0; w < Wheels.Length; w++)
+            {
+                Wheel wheel = Wheels[w];
+                if (wheel.IsDetached)
+                    continue;
+
+                Float3 center = ComputeWheelCenter(wheel, 0f);
+                bool hit = false;
+                for (int i = 0; i < World.NodeCount; i++)
+                {
+                    float impact = World.NodeImpactSpeed(i);
+                    if (impact <= 0f)
+                        continue;
+                    float threshold = World.NodeImpactSource(i) == 2
+                        ? WheelDetachGroundImpactSpeed
+                        : WheelDetachImpactSpeed;
+                    if (threshold <= 0f || impact < threshold)
+                        continue;
+                    Float3 delta = World.Nodes[i].Position - center;
+                    if (delta.SqrMagnitude > region2)
+                        continue;
+                    hit = true;
+                    break;
+                }
+
+                if (!hit)
+                    continue;
+
+                wheel.IsDetached = true;
+                wheel.DetachVelocity = World.Nodes[wheel.Anchor].Velocity;
+                wheel.DetachSpin = wheel.AngularVelocity;
+                wheel.IsGrounded = false;
+                wheel.NormalForce = 0f;
+                wheel.Compression = 0f;
+                DetachedWheelCount++;
+                WheelDetached?.Invoke(w);
+            }
+        }
+
         private void ApplyWheel(Wheel wheel, float deltaTime)
         {
+            if (wheel.IsDetached)
+            {
+                wheel.IsGrounded = false;
+                wheel.Compression = 0f;
+                wheel.NormalForce = 0f;
+                wheel.SlipAngle = 0f;
+                wheel.RelaxedSlipAngle = 0f;
+                wheel.SlipRatio = 0f;
+                wheel.ContactNormal = Up;
+                wheel.WorldForward = RotateAroundAxis(Forward, Up, wheel.SteerAngle);
+                return;
+            }
+
             SoftBodyNode anchor = World.Nodes[wheel.Anchor];
 
             float radius = wheel.Radius > 0f ? wheel.Radius : WheelRadius;

@@ -218,6 +218,14 @@ namespace BeamMG.Simulation.SoftBody
             NotifyNodeImpact(nodeIndex, normalSpeed, 1);
         }
 
+        /// <summary>Vitesse d'impact normal (m/s) mémorisée pour ce node (0 si aucun).</summary>
+        public float NodeImpactSpeed(int nodeIndex) =>
+            nodeIndex >= 0 && nodeIndex < _nodeCount ? _nodeImpactSpeed[nodeIndex] : 0f;
+
+        /// <summary>Source du dernier impact du node : 1 mur, 2 sol, 3 véhicule.</summary>
+        public byte NodeImpactSource(int nodeIndex) =>
+            nodeIndex >= 0 && nodeIndex < _nodeCount ? _nodeImpactSource[nodeIndex] : (byte)0;
+
         /// <param name="source">1 = mur/obstacle, 2 = sol, 3 = véhicule.</param>
         public void NotifyNodeImpact(int nodeIndex, float normalSpeed, byte source)
         {

@@ -42,6 +42,14 @@ namespace BeamMG.Runtime.Vehicle
         private Material _wheelMaterial;
         private Material _rimMaterial;
         private Material _discMaterial;
+        private readonly System.Collections.Generic.List<Material> _taillightMaterials =
+            new System.Collections.Generic.List<Material>();
+        private readonly System.Collections.Generic.List<int> _detachedWheelVisuals =
+            new System.Collections.Generic.List<int>();
+        /// <summary>Nombre de matériaux de feux arrière émissifs pilotés par le freinage.</summary>
+        public int TaillightMaterialCount => _taillightMaterials.Count;
+        /// <summary>Intensité d'émission courante des feux arrière (0,2 au repos, ~2,6 au freinage).</summary>
+        public float BrakeLightIntensity { get; private set; } = 0.2f;
         private GameObject _modelInstance;
         private Transform _modelRoot;
         private VehicleMeshSkinner _meshSkinner;
@@ -123,8 +131,15 @@ namespace BeamMG.Runtime.Vehicle
                 audio.Initialize(vehicle);
             }
 
+            Vehicle.WheelDetached += OnWheelDetached;
             SyncVisualSnapshots();
             UpdateVisuals(1f);
+        }
+
+        private void OnDestroy()
+        {
+            if (Vehicle != null)
+                Vehicle.WheelDetached -= OnWheelDetached;
         }
 
         private void Update()
@@ -363,6 +378,7 @@ namespace BeamMG.Runtime.Vehicle
                 return;
 
             Vehicle.Reset(ToFloat3(SpawnPosition));
+            RestoreDetachedWheelVisuals();
             _accumulator = 0f;
             SyncVisualSnapshots();
             UpdateVisuals(1f);
@@ -450,6 +466,8 @@ namespace BeamMG.Runtime.Vehicle
             for (int i = 0; i < Vehicle.Wheels.Length; i++)
             {
                 Wheel wheel = Vehicle.Wheels[i];
+                if (wheel.IsDetached || WheelVisuals[i] == null)
+                    continue;
                 Vector3 wheelPosition;
                 Vector3 wheelForward;
                 Vector3 contactNormal;
@@ -496,6 +514,62 @@ namespace BeamMG.Runtime.Vehicle
                     _meshSkinner.ApplyInterpolated(nodePositions, position, rotation);
                 else
                     _meshSkinner.Apply();
+            }
+
+            UpdateBrakeLights();
+        }
+
+        /// <summary>
+        /// Détache le visuel de la roue et en fait un débris balistique simple
+        /// (gravité, rebond au sol, roulis, disparition après quelques secondes).
+        /// </summary>
+        private void OnWheelDetached(int index)
+        {
+            if (index < 0 || index >= WheelVisuals.Length)
+                return;
+            Transform visual = WheelVisuals[index];
+            if (visual == null)
+                return;
+
+            Wheel wheel = Vehicle.Wheels[index];
+            Vector3 velocity = ToVector3(wheel.DetachVelocity);
+            velocity.y = Mathf.Max(velocity.y, 0f) + 1.6f;
+            float radius = wheel.Radius > 0f ? wheel.Radius : Vehicle.WheelRadius;
+
+            visual.SetParent(null, true);
+            WheelDebris debris = visual.gameObject.AddComponent<WheelDebris>();
+            debris.Initialize(velocity, wheel.DetachSpin, radius, Vehicle.World.GroundHeight);
+            _detachedWheelVisuals.Add(index);
+        }
+
+        private void RestoreDetachedWheelVisuals()
+        {
+            for (int i = 0; i < _detachedWheelVisuals.Count; i++)
+            {
+                int index = _detachedWheelVisuals[i];
+                if (index < 0 || index >= WheelVisuals.Length)
+                    continue;
+                if (WheelVisuals[index] != null)
+                    Destroy(WheelVisuals[index].gameObject);
+                WheelVisuals[index] = CreateWheelVisual(index);
+            }
+            _detachedWheelVisuals.Clear();
+        }
+
+        private void UpdateBrakeLights()
+        {
+            float brake = Mathf.Clamp01(Mathf.Max(Vehicle.Brake, Vehicle.Handbrake));
+            float intensity = 0.2f + brake * 2.4f;
+            BrakeLightIntensity = intensity;
+            if (_taillightMaterials.Count == 0)
+                return;
+
+            Color color = new Color(1f, 0.08f, 0.05f) * intensity;
+            for (int i = 0; i < _taillightMaterials.Count; i++)
+            {
+                Material material = _taillightMaterials[i];
+                if (material != null)
+                    material.SetColor("_EmissionColor", color);
             }
         }
 
@@ -547,7 +621,15 @@ namespace BeamMG.Runtime.Vehicle
             {
                 Material[] materials = renderers[i].sharedMaterials;
                 for (int m = 0; m < materials.Length; m++)
-                    materials[m] = ToUrpMaterial(materials[m]);
+                {
+                    Material converted = ToUrpMaterial(materials[m]);
+                    materials[m] = converted;
+                    if (converted != null &&
+                        converted.HasProperty("_EmissionColor") &&
+                        converted.name.IndexOf("taillight", System.StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        !_taillightMaterials.Contains(converted))
+                        _taillightMaterials.Add(converted);
+                }
                 renderers[i].sharedMaterials = materials;
             }
 
@@ -581,10 +663,143 @@ namespace BeamMG.Runtime.Vehicle
                 color = source.color;
 
             var material = new Material(shader);
+            string sourceName = source != null ? source.name : "Material";
+            material.name = sourceName;
+
+            // Palette de lecture (art pass P3) : les MTL locaux ne portent que
+            // des gris (Kd 0,55/0,80), on retrouve une voiture lisible par
+            // famille de matériaux (carrosserie peinte, vitres sombres, feux
+            // émissifs, intérieur et mécanique sombres/métalliques).
+            string lower = sourceName.ToLowerInvariant();
+            float metallic = 0f;
+            float smoothness = 0.35f;
+            Color emission = Color.black;
+            bool hasEmission = false;
+
+            if (lower.Contains("invis"))
+            {
+                color = new Color(0.2f, 0.2f, 0.2f);
+            }
+            else if (lower.Contains("glass"))
+            {
+                if (lower.Contains("headlight") || lower.Contains("foglight"))
+                {
+                    color = new Color(0.95f, 0.93f, 0.82f);
+                    emission = new Color(1f, 0.95f, 0.82f) * 0.9f;
+                    hasEmission = true;
+                    smoothness = 0.85f;
+                }
+                else if (lower.Contains("taillight"))
+                {
+                    color = new Color(0.55f, 0.04f, 0.03f);
+                    emission = new Color(1f, 0.08f, 0.05f) * 0.2f;
+                    hasEmission = true;
+                    smoothness = 0.85f;
+                }
+                else if (lower.Contains("signal"))
+                {
+                    color = new Color(0.85f, 0.42f, 0.05f);
+                    emission = new Color(1f, 0.45f, 0.05f) * 0.12f;
+                    hasEmission = true;
+                    smoothness = 0.8f;
+                }
+                else
+                {
+                    color = new Color(0.07f, 0.11f, 0.15f);
+                    metallic = 0.15f;
+                    smoothness = 0.92f;
+                }
+            }
+            else if (lower.Contains("headlight") || lower.Contains("highbeam") ||
+                     lower.Contains("lowbeam") || lower.Contains("foglight"))
+            {
+                color = new Color(0.95f, 0.93f, 0.82f);
+                emission = new Color(1f, 0.95f, 0.82f) * 1.1f;
+                hasEmission = true;
+                smoothness = 0.8f;
+            }
+            else if (lower.Contains("taillight") || lower.Contains("chmsl"))
+            {
+                color = new Color(0.55f, 0.04f, 0.03f);
+                emission = new Color(1f, 0.08f, 0.05f) * 0.2f;
+                hasEmission = true;
+                smoothness = 0.8f;
+            }
+            else if (lower.Contains("signal") || lower.Contains("hazard"))
+            {
+                color = new Color(0.85f, 0.42f, 0.05f);
+                emission = new Color(1f, 0.45f, 0.05f) * 0.12f;
+                hasEmission = true;
+                smoothness = 0.75f;
+            }
+            else if (lower.Contains("interior") || lower.Contains("seat") ||
+                     lower.Contains("dash") || lower.Contains("grille") ||
+                     lower.Contains("abs-") || lower.Contains("battery") ||
+                     lower.Contains("mirror") || lower.Contains("rubber") ||
+                     lower.Contains("plastic"))
+            {
+                color = new Color(0.075f, 0.078f, 0.085f);
+                smoothness = 0.3f;
+            }
+            else if (lower.Contains("mechanical") || lower.Contains("metal") ||
+                     lower.Contains("exhaust") || lower.Contains("engines") ||
+                     lower.Contains("raceparts") || lower.Contains("valvecover") ||
+                     lower.Contains("rollcage") || lower.Contains("hightemp") ||
+                     lower.Contains("generic_perf") || lower.Contains("midsize") ||
+                     lower.Contains("us_semi") || lower.Contains("generic_rally"))
+            {
+                color = new Color(0.34f, 0.35f, 0.37f);
+                metallic = 0.75f;
+                smoothness = 0.55f;
+            }
+            else if (lower.Contains("_main") || lower.Contains("body") || lower.Contains("paint"))
+            {
+                // Carrosserie peinte : bleu rally.
+                color = new Color(0.13f, 0.32f, 0.62f);
+                metallic = 0.25f;
+                smoothness = 0.58f;
+            }
+            else if (lower.Contains("_cf-") || lower.Contains("carbon"))
+            {
+                color = new Color(0.06f, 0.06f, 0.07f);
+                metallic = 0.2f;
+                smoothness = 0.7f;
+            }
+            else if (lower.Contains("decal") || lower.Contains("lettering") ||
+                     lower.Contains("sunstrip") || lower.Contains("branded"))
+            {
+                color = new Color(0.9f, 0.9f, 0.88f);
+                smoothness = 0.4f;
+            }
+            else
+            {
+                // Défaut : couleur source éclaircie (les MTL sont gris).
+                color = new Color(
+                    Mathf.Clamp01(color.r * 0.55f + 0.18f),
+                    Mathf.Clamp01(color.g * 0.55f + 0.20f),
+                    Mathf.Clamp01(color.b * 0.55f + 0.24f));
+                smoothness = 0.4f;
+            }
+
             material.color = color;
             if (material.HasProperty("_BaseColor"))
                 material.SetColor("_BaseColor", color);
+            if (material.HasProperty("_Metallic"))
+                material.SetFloat("_Metallic", metallic);
+            if (material.HasProperty("_Smoothness"))
+                material.SetFloat("_Smoothness", smoothness);
+            if (hasEmission)
+                ConfigureEmission(material, emission);
             return material;
+        }
+
+        private static void ConfigureEmission(Material material, Color color)
+        {
+            if (material == null || !material.HasProperty("_EmissionColor"))
+                return;
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", color);
+            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
         }
 
         private Transform CreateChassisVisual()
@@ -797,7 +1012,10 @@ namespace BeamMG.Runtime.Vehicle
             GUI.Box(new Rect(12f, 12f, 390f, 326f), "beam-mg — prototype");
             GUI.Label(new Rect(24f, 38f, 366f, 20f), $"Vitesse : {speedKmh:0} km/h");
             GUI.Label(new Rect(24f, 58f, 366f, 20f), drivetrain);
-            GUI.Label(new Rect(24f, 78f, 366f, 20f), $"Roues au sol : {grounded}/4");
+            string wheelText = $"Roues au sol : {grounded}/4";
+            if (Vehicle.DetachedWheelCount > 0)
+                wheelText += $" · {Vehicle.DetachedWheelCount} arrachée(s)";
+            GUI.Label(new Rect(24f, 78f, 366f, 20f), wheelText);
             GUI.Label(new Rect(24f, 98f, 366f, 20f),
                 $"Gaz {Vehicle.Throttle:0.0} · Frein {Vehicle.Brake:0.0} · Main {Vehicle.Handbrake:0.0} · Direction {Vehicle.Steering:0.0}");
 

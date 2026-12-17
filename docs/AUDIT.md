@@ -339,15 +339,55 @@ l'art pass.
   davantage le freinage sur sol glissant). Limite connue : le prototype
   caisse-boîte oscille encore légèrement au repos (pas la Mistral).
 
+### P3 — noyau fait
+- `BeamMG.Gameplay` : `GameSettings` (JSON `settings.json` dans
+  `persistentDataPath` : volume maître, mute, HUD, records ; réappliqué à
+  `GameAudio`), `DrivingChallengeTracker` (machine à états pure C# : 0–100 s,
+  100–0 m, annulation, records), `GameDirector` (bootstrap par `sceneLoaded`,
+  pause `Échap` → `Time.timeScale = 0`, menu pause IMGUI, HUD de défi `F2`,
+  reset `F3`, sauvegarde à la reprise/fermeture).
+- `MapHub.Travel()` asynchrone (`LoadSceneAsync`) + overlay de chargement
+  (barre de progression, `IsTravelling`).
+- Tests : `GameplayTests` (8 EditMode), `GameplayPlayModeTests` (3 PlayMode :
+  pause fige la simulation, réglages persistés sur disque, overlay async).
+- Art : palette URP par famille de matériaux dans `ToUrpMaterial` (les MTL
+  locaux ne portent que des gris) — carrosserie bleu rally, vitres sombres,
+  optiques chaudes émissives, feux arrière rouges émissifs, intérieur sombre,
+  mécanique métallique ; captures dans `docs/captures/`.
+
+### P1 2C — fait (hors charnières)
+- Roues détachables : `Wheel.IsDetached`, `SoftBodyVehicle.UpdateWheelDamage`
+  (impact node mémorisé par le solveur dans un rayon de 0,8 m autour du centre
+  de roue ; mur ≥ 12 m/s, sol ≥ 22 m/s), événement `WheelDetached`, compteur
+  `DetachedWheelCount`, HUD `Roues au sol : x/4 · n arrachée(s)`. Roue arrachée
+  = plus de suspension ni de pneu ; visuel transformé en `WheelDebris`
+  (balistique, rebond, 20 s) ; `Reset`/`R` nettoie les débris et recrée les
+  roues.
+- Feux : matériaux `headlight`/`highbeam`/`foglight` émissifs allumés,
+  `taillight` rouges pilotés par `Brake`/`Handbrake` (`BrakeLightIntensity`
+  0,2 → 2,6 ; `TaillightMaterialCount` = 2 sur la Mistral).
+- Tests : `WheelDamageTests` (6 EditMode : impact localisé, seuil, événement,
+  crash frontal réel, roulage/burnout/slalom sans détachement, reset) +
+  `Parts2CPlayModeTests` (2 PlayMode sur la Mistral : crash 94 km/h → roue +
+  débris puis reset, émission des feux au freinage).
+- Crash 94 km/h vérifié en live : 4 roues arrachées, 4 débris, HUD
+  `Roues au sol : 0/4 · 4 arrachée(s)`.
+- **Non fait (reporté)** : charnières/limites (portes, capot, malle restent
+  des pièces libres une fois détachées), disques/étriers séparés (fondus dans
+  le visuel de roue), textures URP (aucune texture dans le lab local).
+
 ### P0/P1 restant
 - 2B : débris autonomes poolés + budget, libération des bindings, mesure perf
   (la Mistral à 343 nodes / 2 023 beams mesure ~10,6 ms/pas en managé dans
   l'éditeur — au-dessus du budget 16,6 ms avec le rendu ; Burst runtime ou
   réduction du jeu de pièces à arbitrer), tests de détachement dédiés, capture
   visuelle de crash.
-- 2C : charnières/limites (portes, capot, malle), roues/jantes/disques/étriers
-  détachables, matériaux URP avec textures, coût 45 meshes.
+- 2C restant : charnières/limites (portes, capot, malle), disques/étriers
+  détachables séparément, matériaux URP avec textures, coût 45 meshes.
 - P2 restant : contacts véhicule-véhicule continus (swept/broad-phase), scénario
   skidpad ISO 4138 chiffré (rayon vs vitesse), step steer ISO 7401 et double
   changement de voie ISO 3888-1 en tests dédiés, Burst runtime.
-- P3 : Gameplay, UI Toolkit, AudioMixer, sauvegarde, chargement asynchrone, art.
+- P3 restant : UI Toolkit (menus IMGUI pour l'instant), AudioMixer (volume
+  maître + mute global seulement), scénarios de défi scénarisés (agent
+  `VehicleScenarioRunner` toujours séparé du `GameDirector`), options
+  graphiques, P4 mobile.

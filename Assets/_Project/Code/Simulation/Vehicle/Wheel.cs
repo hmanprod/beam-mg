@@ -44,6 +44,14 @@ namespace BeamMG.Simulation.Vehicle
         public Float3 ContactNormal;
         public Float3 WorldForward;
 
+        // --- Roue arrachée par un impact localisé (2C) ---
+        /// <summary>Roue détachée du véhicule : plus de suspension ni de pneu.</summary>
+        public bool IsDetached;
+        /// <summary>Vitesse du node d'ancrage au moment de l'arrachement (débris).</summary>
+        public Float3 DetachVelocity;
+        /// <summary>Vitesse de rotation de la roue au moment de l'arrachement (rad/s).</summary>
+        public float DetachSpin;
+
         public Wheel(int anchor, bool isFront, bool isLeft, bool isDriven)
         {
             Anchor = anchor;
