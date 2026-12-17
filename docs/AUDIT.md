@@ -359,6 +359,15 @@ l'art pass.
 - Recalibrage : seuil gravier/asphalte 0,5 → 0,4 m (la traînée raccourcit
   davantage le freinage sur sol glissant). Limite connue : le prototype
   caisse-boîte oscille encore légèrement au repos (pas la Mistral).
+- Déformation ductile de la carrosserie : `BodyBreakStrainScale = 0.5`
+  (contre `BreakStrainScale = 0.2` pour les attaches de pièces), limite
+  élastique des beams structurels 2,5 %, `PlasticCreep = 0.18`. La structure
+  se plastifie avant de rompre : choc 30 km/h → 16 beams cassés / 221 déformés
+  (28,9 % max) au lieu de 40/73 (7,2 %) ; choc 58 km/h → 49 / 426 (41,8 %)
+  au lieu de 220 / 277 (11 %) ; la peau extérieure (skinner) suit les nodes
+  déformés (capture `docs/captures/mistral-crash-deformation.png`). Les
+  seuils de détachement des pièces/roues restent portés par les attaches et
+  les tests PlayMode existants. Test `Mistral_ModerateCrash_ProducesVisibleStructuralDeformation`.
 - Maintien à l'arrêt (anti-creeping BVA) : `SoftBodyVehicle.AutoHoldEnabled`,
   sous 0,8 m/s avec gaz/frein/frein à main relâchés et couple moteur nul,
   `ApplyWheel` applique un frein automatique (fraction 0,5) et un amortissement
@@ -479,7 +488,8 @@ l'art pass.
   94 km/h → roue + débris puis reset, capot sur charnière puis reset, ouvrants
   O ouverts/fermés sans dégât puis reset, éclats de verre puis reset, vitre de
   malle présente + cassable, optique éteint puis rallumé au reset, sous-pièces
-  de roue en débris séparés puis reset, émission des feux au freinage) + `ArtPassPlayModeTests` (3 PlayMode :
+  de roue en débris séparés puis reset, émission des feux au freinage,
+  déformation structurelle visible à 30 km/h) + `ArtPassPlayModeTests` (3 PlayMode :
   UV + textures des sous-parties de roue, UV + textures sur les renderers
   Mistral, matériaux URP mutualisés entre sous-objets).
 - Modèle local Mistral complété (conversion DAE, sortie gitignorée) : alias

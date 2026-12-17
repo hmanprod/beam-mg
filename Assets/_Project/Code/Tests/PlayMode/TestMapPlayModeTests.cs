@@ -248,6 +248,79 @@ namespace BeamMG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Mistral_ModerateCrash_ProducesVisibleStructuralDeformation()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.2f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            controller.InputEnabled = false;
+            controller.AutoSimulate = false;
+            SoftBodyVehicle vehicle = controller.Vehicle;
+            try
+            {
+                for (int i = 0; i < 120; i++)
+                    vehicle.Step(1f / 60f);
+                BeamMG.Simulation.Float3 forward = vehicle.Forward;
+                BeamMG.Simulation.Float3 center = vehicle.Center;
+                // Mur à ~6 m, impact à 8,5 m/s (~30 km/h).
+                vehicle.World.AddStaticBox(
+                    center + forward * 6f,
+                    new BeamMG.Simulation.Float3(6f, 1.2f, 0.3f),
+                    new BeamMG.Simulation.Float3(1f, 0f, 0f),
+                    new BeamMG.Simulation.Float3(0f, 1f, 0f),
+                    forward,
+                    friction: 0.6f,
+                    restitution: 0f);
+                for (int n = 0; n < vehicle.World.NodeCount; n++)
+                {
+                    var node = vehicle.World.NodeAt(n);
+                    node.Velocity = new BeamMG.Simulation.Float3(
+                        forward.X * 8.5f, node.Velocity.Y, forward.Z * 8.5f);
+                    vehicle.World.NodeAt(n).Velocity = node.Velocity;
+                }
+                for (int i = 0; i < 35; i++)
+                    vehicle.Step(1f / 60f);
+
+                int deformed = 0;
+                float maxRelative = 0f;
+                for (int i = 0; i < vehicle.World.BeamCount; i++)
+                {
+                    SoftBodyBeam beam = vehicle.World.Beams[i];
+                    if (beam.InitialRestLength <= 1e-4f)
+                        continue;
+                    float relative = Mathf.Abs(beam.RestLength - beam.InitialRestLength) /
+                                     beam.InitialRestLength;
+                    if (relative > 0.005f)
+                        deformed++;
+                    if (relative > maxRelative)
+                        maxRelative = relative;
+                }
+                TestContext.WriteLine(
+                    $"choc 30 km/h : {vehicle.World.BrokenBeamCount} cassés, {deformed} déformés, " +
+                    $"déformation max {maxRelative * 100f:0.0}%");
+                Assert.That(vehicle.Center.IsFinite, Is.True);
+                Assert.That(deformed, Is.GreaterThan(20),
+                    "un choc à 30 km/h doit déformer plastiquement la structure");
+                Assert.That(deformed, Is.GreaterThan(vehicle.World.BrokenBeamCount),
+                    "la carrosserie doit se déformer avant de ne casser que des beams");
+                Assert.That(maxRelative, Is.GreaterThan(0.10f),
+                    "déformation plastique trop faible pour être visible");
+            }
+            finally
+            {
+                controller.InputEnabled = true;
+                controller.AutoSimulate = true;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Mistral_AtRest_NoCreepWithoutBrake_AutoHoldReleasesOnThrottle()
         {
             SceneManager.LoadScene("TestMap");

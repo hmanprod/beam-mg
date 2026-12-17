@@ -236,7 +236,7 @@ Toute régression > 10 % doit être justifiée dans la PR/commit.
   `VehicleScenarioRunner` (accélération, captures PNG, rapport JSON) + bascule
   de map `MapHub` (`MapHubPlayModeTests`).
 - Tests solveur et véhicule : `Assets/_Project/Code/Tests/`
-  (152 tests EditMode + 24 tests PlayMode, plus les benchmarks `[Explicit]`).
+  (152 tests EditMode + 25 tests PlayMode, plus les benchmarks `[Explicit]`).
 - Harness agent : `VehicleScenarioRunner`, `VehicleCaptureService`, sources
   d'entrée (`docs/AGENT-TOOLING.md`).
 - Les 3 benchmarks sont `[Explicit]` : exécution manuelle, pas dans le run
@@ -331,7 +331,7 @@ arrière** R 3,15 aux ratios JBeam 5M + finale 4,11, calage/redémarrage en
 manuelle, différentiel ouvert/LSD vitesse-couple-précharge, rupteur, frein
 moteur), **adhérence + roulement par surface dans la physique**
 (`SurfaceSample` : asphalte 1,0 / gravier 0,72 / terre 0,62 / humide 0,55),
-**rupture calibrée** (`BreakStrainScale = 0,2` : mur 30 km/h ~4, 50 ~8, 70 ~22,
+**déformation ductile** : `BodyBreakStrainScale = 0,5` / yield 2,5 % / `PlasticCreep = 0,18` pour les beams structurels (hors `AttachBeams`, qui gardent `BreakStrainScale = 0,2` pour les seuils de détachement) : la carrosserie se plie visiblement avant de casser (30 km/h : 16 cassés / 221 déformés / 28,9 % max ; 58 km/h : 49 / 426 / 41,8 %) ; test PlayMode `Mistral_ModerateCrash_ProducesVisibleStructuralDeformation`, capture `docs/captures/mistral-crash-deformation.png`. **rupture calibrée** (`BreakStrainScale = 0,2` : mur 30 km/h ~4, 50 ~8, 70 ~22,
 85 ~32, 100 ~63 + pièce détachée ; reset qui répare géométrie, beams et
 mémoire d'impact),
 **audio temps réel** (EngineSynth DSP
@@ -339,7 +339,7 @@ piloté par régime/charge/embrayage/rapports + grincement, roulement par surfac
 via `SurfaceZone`, vent, crash sur impact, craquement `BeamBroken`), **caméra
 libre via la touche C** (souris orbite, défilement 2 doigts/molette zoome, curseur
 verrouillé) et **MCP Unity CLI**
-validés (152 tests EditMode + 24 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
+validés (152 tests EditMode + 25 PlayMode ; châssis 200 nodes à **1,76 ms Burst**,
 roues visuelles 0,185 m + jante centrées sur le node d'ancrage (suivent les ailes
 déformées ; mesh ré-aligné horizontalement sur les nodes via `NodeSourceMean`),
 centre de roue rafraîchi après le pas solveur (supprime le retard visuel d'un pas :
@@ -376,7 +376,7 @@ friction par surface sont opérationnels et vérifiés en live. **Circuit de tes
 des surfaces** : scène `SurfaceCircuit.unity` (« Pamela », tracé TORCS Palmela
 redessiné ×2, 2 844 m, 39 m de marge au sol) avec 4 secteurs (Asphalte → Humide
 → Gravier → Terre) et split-µ asphalte/terre sur les 124 m finaux ; `MapHub`
-(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 152 tests EditMode + 24 tests
+(F1 ou portail près du spawn) bascule TestMap ⇄ SurfaceCircuit. HUD : surface courante/µ/roulement ; labourage quadratique par roue (0 asphalte, 0,02 humide, 0,55 gravier, 0,9 terre N/(m/s)²). 152 tests EditMode + 25 tests
 PlayMode verts (2026-12-17) ; `RoadMeshBuilder` corrigé (ligne droite et
 connecteur de TestMap visibles). **Pièces (2A)** : OBJ régénéré avec groupes
 sémantiques par pièce (45 sous-objets : portes, capot, malle, pare-chocs, ailes,

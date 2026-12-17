@@ -108,6 +108,13 @@ namespace BeamMG.Simulation.Vehicle
         /// autorisée que lors d'un impact (voir SoftBodyWorld.ImpactDamageMinSpeed).
         /// </summary>
         public const float BreakStrainScale = 0.2f;
+        /// <summary>
+        /// Échelle de rupture des beams structurels (hors attaches de pièces) :
+        /// plus ductiles pour que la carrosserie se plie/plastifie visiblement
+        /// avant de casser ; les attaches gardent BreakStrainScale pour les
+        /// seuils de détachement des pièces.
+        /// </summary>
+        public const float BodyBreakStrainScale = 0.5f;
 
         // Contrôle de traction simplifié et plafond de vitesse de roue.
         public float TcStrength = 0.8f;
@@ -197,7 +204,7 @@ namespace BeamMG.Simulation.Vehicle
             World.HingesEnabled = true;
             // Fluage plastique modéré : une collision plie sans étirer la
             // caisse de façon irréaliste.
-            World.PlasticCreep = 0.03f;
+            World.PlasticCreep = 0.18f;
             // Le damping global ne doit pas servir de frein aérodynamique :
             // à 0.1 /s il mangeait ~1.7 m/s² à 60 km/h. Les beams et la
             // suspension amortissent déjà la structure.
@@ -1174,6 +1181,20 @@ namespace BeamMG.Simulation.Vehicle
             for (int i = 0; i < beamToWorld.Length; i++)
                 beamToWorld[i] = -1;
 
+            System.Collections.Generic.HashSet<int> attachBeamIndices = null;
+            if (definition.Parts != null)
+            {
+                attachBeamIndices = new System.Collections.Generic.HashSet<int>();
+                for (int p = 0; p < definition.Parts.Length; p++)
+                {
+                    int[] attach = definition.Parts[p]?.AttachBeams;
+                    if (attach == null)
+                        continue;
+                    for (int k = 0; k < attach.Length; k++)
+                        attachBeamIndices.Add(attach[k]);
+                }
+            }
+
             if (definition.Beams != null)
             {
                 for (int i = 0; i < definition.Beams.Length; i++)
@@ -1201,10 +1222,15 @@ namespace BeamMG.Simulation.Vehicle
                         float rawBreak = beam.Spring > 0f
                             ? Clamp(beam.Strength / (beam.Spring * restLength), 0.02f, 2f)
                             : 0.6f;
-                        breakStrain = MathF.Max(0.003f, rawBreak * BreakStrainScale);
+                        bool isAttach = attachBeamIndices != null && attachBeamIndices.Contains(i);
+                        float scale = isAttach ? BreakStrainScale : BodyBreakStrainScale;
+                        breakStrain = MathF.Max(0.003f, rawBreak * scale);
                     }
 
-                    float yieldStrain = MathF.Min(0.1f, breakStrain * 0.6f);
+                    bool attachBeam = attachBeamIndices != null && attachBeamIndices.Contains(i);
+                    float yieldStrain = attachBeam
+                        ? MathF.Min(0.1f, breakStrain * 0.6f)
+                        : MathF.Min(0.025f, breakStrain * 0.4f);
 
                     beamToWorld[i] = world.BeamCount;
                     world.AddBeam(
