@@ -21,7 +21,7 @@ namespace BeamMG.Runtime.Vehicle
         public AudioSource CrashSource;
         public AudioSource BeamSource;
         public EngineAudioOutput EngineOutput;
-        public float MaxScreechVolume = 0.38f;
+        public float MaxScreechVolume = 0.26f;
         public float MaxRollingVolume = 0.15f;
         public float MaxWindVolume = 0.10f;
         public float CrashThresholdSpeed = 2.5f;
@@ -207,7 +207,7 @@ namespace BeamMG.Runtime.Vehicle
             }
             _pendingBeamBreaks = 0;
 
-            // --- Grincement de pneus ---
+            // --- Crissement de pneus (seulement au-delà du pic d'adhérence) ---
             float lateralSlip = 0f;
             float longitudinalSlip = 0f;
             int grounded = 0;
@@ -221,7 +221,7 @@ namespace BeamMG.Runtime.Vehicle
                     continue;
 
                 grounded++;
-                lateralSlip = Mathf.Max(lateralSlip, Mathf.Abs(wheel.SlipAngle));
+                lateralSlip = Mathf.Max(lateralSlip, Mathf.Abs(wheel.RelaxedSlipAngle));
                 longitudinalSlip = Mathf.Max(longitudinalSlip, Mathf.Abs(wheel.SlipRatio));
 
                 if (!hasSurface)
@@ -235,33 +235,29 @@ namespace BeamMG.Runtime.Vehicle
                 }
             }
 
-            float lateralExcess = Mathf.Max(0f, lateralSlip - 0.09f) / 0.25f;
-            float longitudinalExcess = Mathf.Max(0f, longitudinalSlip - 0.16f) / 0.35f;
-            float handbrakeSlip = Vehicle.Handbrake > 0.1f
-                ? Vehicle.Handbrake * 0.35f
-                : 0f;
-            float intensity = Mathf.Clamp01(
-                lateralExcess + longitudinalExcess * 0.8f + handbrakeSlip);
-            // Sur gravier/terre/humide, le pneu crisse moins (bruit de
-            // roulement plus présent à la place).
             float screechGrip = surface == SurfaceType.Asphalt
                 ? 1f
                 : surface == SurfaceType.Wet
-                    ? 0.8f
+                    ? 0.85f
                     : surface == SurfaceType.Gravel
-                        ? 0.55f
-                        : 0.4f;
+                        ? 0.65f
+                        : 0.45f;
             float screechTarget = grounded > 0
-                ? intensity * Mathf.Clamp01(speed / 6f) * screechGrip
+                ? TireSlipAudio.ScreechIntensity(
+                    lateralSlip,
+                    longitudinalSlip,
+                    speed,
+                    Vehicle.Handbrake,
+                    screechGrip,
+                    Vehicle.Tire.PeakSlipAngle)
                 : 0f;
 
             _screechVolume = Mathf.Lerp(
                 _screechVolume,
                 screechTarget,
-                1f - Mathf.Exp(-10f * dt));
+                1f - Mathf.Exp(-14f * dt));
             ScreechSource.volume = _screechVolume * MaxScreechVolume;
-            ScreechSource.pitch = 0.85f + 0.4f * Mathf.Clamp01(
-                lateralExcess + longitudinalExcess);
+            ScreechSource.pitch = 0.9f + 0.22f * Mathf.Clamp01(_screechVolume);
 
             // --- Roulement par surface ---
             if (hasSurface && RollingSource != null && _rollingClips != null)
@@ -315,35 +311,95 @@ namespace BeamMG.Runtime.Vehicle
             }
         }
 
-        /// <summary>Boucle de grincement : tonalité aiguë modulée + bruit filtré.</summary>
-        public static AudioClip CreateScreechClip(int sampleRate = 44100, float seconds = 2f)
+        /// <summary>
+        /// Boucle de crissement de pneu : bruit large excité dans trois
+        /// résonances (600–1600 Hz) avec flutter irrégulier et souffle de
+        /// gomme, boucle fondue sans clic. Plus proche d'un pneu qui glisse
+        /// que d'un buzzer tonal.
+        /// </summary>
+        public static AudioClip CreateScreechClip(int sampleRate = 44100, float seconds = 3f)
         {
-            int sampleCount = Mathf.Max(1, Mathf.RoundToInt(sampleRate * seconds));
-            var data = new float[sampleCount];
-            var random = new System.Random(1337);
-            double previousNoise = 0.0;
+            int totalSamples = Mathf.Max(1, Mathf.RoundToInt(sampleRate * seconds));
+            int fade = Mathf.Min(totalSamples / 4, Mathf.Max(64, Mathf.RoundToInt(sampleRate * 0.08f)));
+            int rawCount = totalSamples + fade;
+            var raw = new double[rawCount];
+            var random = new System.Random(2027);
+            double[] x1 = new double[3];
+            double[] x2 = new double[3];
+            double[] y1 = new double[3];
+            double[] y2 = new double[3];
+            double[] b0 = new double[3];
+            double[] b2 = new double[3];
+            double[] a1 = new double[3];
+            double[] a2 = new double[3];
+            double[] centerFreq = { 640.0, 1040.0, 1620.0 };
+            double[] q = { 6.5, 9.0, 11.0 };
 
-            for (int i = 0; i < sampleCount; i++)
+            void UpdateCoefficients(int k, double frequency)
             {
-                double t = i / (double)sampleRate;
-                double wobble =
-                    0.65 * Math.Sin(2.0 * Math.PI * 6.5 * t) +
-                    0.25 * Math.Sin(2.0 * Math.PI * 11.0 * t);
-
-                double tone1 = Math.Sin(2.0 * Math.PI * 1180.0 * t + wobble * 2.0);
-                double tone2 = Math.Sin(2.0 * Math.PI * 1720.0 * t + wobble * 0.7);
-
-                double white = random.NextDouble() * 2.0 - 1.0;
-                double filtered = white - 0.7 * previousNoise;
-                previousNoise = white;
-
-                double sample = 0.26 * tone1 + 0.10 * tone2 + 0.42 * filtered;
-                sample *= 0.75 + 0.25 * Math.Sin(2.0 * Math.PI * 8.5 * t);
-
-                data[i] = (float)(sample * 0.5);
+                double w0 = 2.0 * Math.PI * frequency / sampleRate;
+                double alpha = Math.Sin(w0) / (2.0 * q[k]);
+                double a0 = 1.0 + alpha;
+                b0[k] = alpha / a0;
+                b2[k] = -alpha / a0;
+                a1[k] = -2.0 * Math.Cos(w0) / a0;
+                a2[k] = (1.0 - alpha) / a0;
             }
 
-            Normalize(data, 0.85f);
+            for (int k = 0; k < 3; k++)
+                UpdateCoefficients(k, centerFreq[k]);
+
+            double low = 0.0;
+            for (int i = 0; i < rawCount; i++)
+            {
+                double t = i / (double)sampleRate;
+                if ((i & 63) == 0)
+                {
+                    double wobble = 0.05 * Math.Sin(2.0 * Math.PI * 1.7 * t) +
+                                    0.025 * Math.Sin(2.0 * Math.PI * 3.1 * t);
+                    UpdateCoefficients(0, centerFreq[0] * (1.0 + wobble));
+                    UpdateCoefficients(1, centerFreq[1] * (1.0 - wobble * 0.7));
+                    UpdateCoefficients(2, centerFreq[2] * (1.0 + wobble * 0.5));
+                }
+
+                double white = random.NextDouble() * 2.0 - 1.0;
+                low += (white - low) * 0.10;
+                double drive = white * 0.7 + low * 0.3;
+                double bands = 0.0;
+                for (int k = 0; k < 3; k++)
+                {
+                    double y = b0[k] * drive + b2[k] * x2[k] -
+                               a1[k] * y1[k] - a2[k] * y2[k];
+                    x2[k] = x1[k];
+                    x1[k] = drive;
+                    y2[k] = y1[k];
+                    y1[k] = y;
+                    bands += y * (k == 0 ? 1.0 : (k == 1 ? 0.65 : 0.35));
+                }
+
+                double high = white - low;
+                double chirp = 0.5 + 0.5 * Math.Sin(
+                    2.0 * Math.PI * (2.3 * t + 0.08 * Math.Sin(2.0 * Math.PI * 0.7 * t)));
+                double flutter = 0.72 + 0.18 * Math.Sin(2.0 * Math.PI * 7.0 * t) +
+                                 0.10 * Math.Sin(2.0 * Math.PI * 11.3 * t);
+                double envelope = 0.65 + 0.35 * Math.Sin(
+                    2.0 * Math.PI * 1.1 * t + 0.4 * Math.Sin(2.0 * Math.PI * 0.4 * t));
+                raw[i] = (bands * 2.2 + high * 0.10 * chirp) * flutter * envelope;
+            }
+
+            var data = new float[totalSamples];
+            for (int i = 0; i < totalSamples; i++)
+            {
+                double value = raw[i];
+                if (i < fade)
+                {
+                    double w = i / (double)fade;
+                    value = raw[i] * w + raw[totalSamples + i] * (1.0 - w);
+                }
+                data[i] = (float)(value * 0.4);
+            }
+
+            Normalize(data, 0.8f);
             return BuildClip("TireScreechLoop", data, sampleRate);
         }
 

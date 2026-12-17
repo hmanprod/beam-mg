@@ -368,6 +368,15 @@ l'art pass.
   déformés (capture `docs/captures/mistral-crash-deformation.png`). Les
   seuils de détachement des pièces/roues restent portés par les attaches et
   les tests PlayMode existants. Test `Mistral_ModerateCrash_ProducesVisibleStructuralDeformation`.
+- Audio pneu réaliste : le crissement permanent en virage venait d'un seuil
+  latéral à 0,09 rad et d'une boucle à deux sinus fixes (buzzer tonal). Nouveau
+  calcul pur `TireSlipAudio.ScreechIntensity` : seuil latéral
+  `max(0,16 rad, 1,4 × PeakSlipAngle)`, seuil longitudinal 0,25, terme frein à
+  main, coupure sous 1,5 m/s, atténuation par surface ; utilise le glissement
+  relaxé. Nouvelle boucle `CreateScreechClip` = bruit large dans 3 résonances
+  (640/1 040/1 620 Hz) modulées + flutter irrégulier, crossfade de boucle,
+  volume max 0,26 et pitch 0,9–1,12. Tests : `TireSlipAudio_IgnoresNormalCornering_TriggersOnRealSliding`,
+  `ScreechClip_IsFiniteAndAudible`.
 - Maintien à l'arrêt (anti-creeping BVA) : `SoftBodyVehicle.AutoHoldEnabled`,
   sous 0,8 m/s avec gaz/frein/frein à main relâchés et couple moteur nul,
   `ApplyWheel` applique un frein automatique (fraction 0,5) et un amortissement

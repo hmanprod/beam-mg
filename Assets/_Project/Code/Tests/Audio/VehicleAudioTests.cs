@@ -131,6 +131,31 @@ namespace BeamMG.Tests.Audio
         }
 
         [Test]
+        public void TireSlipAudio_IgnoresNormalCornering_TriggersOnRealSliding()
+        {
+            const float peak = 0.118f;
+            // Virage normal : dérive 0,10 rad à 15 m/s -> aucun crissement.
+            Assert.That(TireSlipAudio.ScreechIntensity(0.10f, 0.1f, 15f, 0f, 1f, peak),
+                Is.EqualTo(0f), "un virage normal ne doit pas crisser");
+            // Début de glissement : dérive 0,20 rad -> léger crissement.
+            float light = TireSlipAudio.ScreechIntensity(0.20f, 0.1f, 15f, 0f, 1f, peak);
+            // Grosse glisse : dérive 0,45 rad -> crissement fort.
+            float heavy = TireSlipAudio.ScreechIntensity(0.45f, 0.1f, 15f, 0f, 1f, peak);
+            Assert.That(light, Is.GreaterThan(0f).And.LessThan(heavy));
+            Assert.That(heavy, Is.GreaterThan(0.6f));
+            // À l'arrêt / parking, pas de crissement.
+            Assert.That(TireSlipAudio.ScreechIntensity(0.45f, 0.5f, 0.5f, 1f, 1f, peak),
+                Is.EqualTo(0f));
+            // Burnout / blocage longitudinal.
+            Assert.That(TireSlipAudio.ScreechIntensity(0.05f, 0.9f, 12f, 0f, 1f, peak),
+                Is.GreaterThan(0.4f));
+            // Surface meuble : atténué.
+            float asphalt = TireSlipAudio.ScreechIntensity(0.45f, 0.1f, 15f, 0f, 1f, peak);
+            float dirt = TireSlipAudio.ScreechIntensity(0.45f, 0.1f, 15f, 0f, 0.45f, peak);
+            Assert.That(dirt, Is.LessThan(asphalt));
+        }
+
+        [Test]
         public void ScreechClip_IsFiniteAndAudible()
         {
             AudioClip clip = VehicleAudio.CreateScreechClip(44100, 0.25f);
