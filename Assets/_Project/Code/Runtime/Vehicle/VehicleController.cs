@@ -42,10 +42,14 @@ namespace BeamMG.Runtime.Vehicle
         private Material _wheelMaterial;
         private Material _rimMaterial;
         private Material _discMaterial;
+        private Material _caliperMaterial;
+        private Transform[] _spinRoots = System.Array.Empty<Transform>();
+        private Transform[] _discVisuals = System.Array.Empty<Transform>();
+        private Transform[] _caliperVisuals = System.Array.Empty<Transform>();
+        private readonly System.Collections.Generic.List<GameObject> _looseDebris =
+            new System.Collections.Generic.List<GameObject>();
         private readonly System.Collections.Generic.List<Material> _taillightMaterials =
             new System.Collections.Generic.List<Material>();
-        private readonly System.Collections.Generic.List<int> _detachedWheelVisuals =
-            new System.Collections.Generic.List<int>();
         /// <summary>Nombre de matériaux de feux arrière émissifs pilotés par le freinage.</summary>
         public int TaillightMaterialCount => _taillightMaterials.Count;
         /// <summary>Intensité d'émission courante des feux arrière (0,2 au repos, ~2,6 au freinage).</summary>
@@ -111,9 +115,13 @@ namespace BeamMG.Runtime.Vehicle
             _wheelMaterial = CreateMaterial(new Color(0.045f, 0.045f, 0.05f));
             _rimMaterial = CreateMaterial(new Color(0.62f, 0.63f, 0.66f));
             _discMaterial = CreateMaterial(new Color(0.38f, 0.39f, 0.41f));
+            _caliperMaterial = CreateMaterial(new Color(0.68f, 0.12f, 0.08f));
 
             ChassisVisual = CreateChassisVisual();
             WheelVisuals = new Transform[vehicle.Wheels.Length];
+            _spinRoots = new Transform[vehicle.Wheels.Length];
+            _discVisuals = new Transform[vehicle.Wheels.Length];
+            _caliperVisuals = new Transform[vehicle.Wheels.Length];
 
             for (int i = 0; i < vehicle.Wheels.Length; i++)
                 WheelVisuals[i] = CreateWheelVisual(i);
@@ -132,6 +140,7 @@ namespace BeamMG.Runtime.Vehicle
             }
 
             Vehicle.WheelDetached += OnWheelDetached;
+            Vehicle.WheelSubPartDetached += OnWheelSubPartDetached;
             SyncVisualSnapshots();
             UpdateVisuals(1f);
         }
@@ -139,7 +148,10 @@ namespace BeamMG.Runtime.Vehicle
         private void OnDestroy()
         {
             if (Vehicle != null)
+            {
                 Vehicle.WheelDetached -= OnWheelDetached;
+                Vehicle.WheelSubPartDetached -= OnWheelSubPartDetached;
+            }
         }
 
         private void Update()
@@ -503,9 +515,24 @@ namespace BeamMG.Runtime.Vehicle
                 Vector3 trackOffset = ToVector3(Vehicle.Right)
                                        * (wheel.IsLeft ? -WheelTrackOffset : WheelTrackOffset);
 
-                WheelVisuals[i].SetPositionAndRotation(
-                    wheelPosition + trackOffset + WheelVisualOffset,
-                    wheelRotation * Quaternion.Euler(0f, spinAngle * Mathf.Rad2Deg, 0f));
+                Vector3 visualPosition = wheelPosition + trackOffset + WheelVisualOffset;
+                // La racine porte la pose (position + direction), le sous-objet
+                // spin tourne autour de l'essieu (pneu/jante/disque), l'étrier
+                // reste fixe dans le repère de la roue.
+                WheelVisuals[i].SetPositionAndRotation(visualPosition, wheelRotation);
+                if (_spinRoots[i] != null)
+                {
+                    _spinRoots[i].localRotation =
+                        Quaternion.Euler(0f, spinAngle * Mathf.Rad2Deg, 0f);
+                }
+                if (_caliperVisuals[i] != null && !wheel.IsCaliperDetached)
+                {
+                    float discOffset = (wheel.IsLeft ? 1f : -1f) * 0.22f * Mathf.Max(0.12f, WheelWidth);
+                    Vector3 axleOffset = wheelRotation * new Vector3(0f, discOffset, 0f);
+                    _caliperVisuals[i].SetPositionAndRotation(
+                        visualPosition + axleOffset,
+                        wheelRotation * Quaternion.Euler(0f, 35f, 0f));
+                }
             }
 
             if (_meshSkinner != null && _meshSkinner.IsInitialized)
@@ -537,23 +564,78 @@ namespace BeamMG.Runtime.Vehicle
             float radius = wheel.Radius > 0f ? wheel.Radius : Vehicle.WheelRadius;
 
             visual.SetParent(null, true);
+            visual.name = $"WheelDebris_{index}";
             WheelDebris debris = visual.gameObject.AddComponent<WheelDebris>();
             debris.Initialize(velocity, wheel.DetachSpin, radius, Vehicle.World.GroundHeight);
-            _detachedWheelVisuals.Add(index);
+            _spinRoots[index] = null;
+            _discVisuals[index] = null;
+        }
+
+        /// <summary>
+        /// Disque ou étrier arraché : le sous-objet quitte la roue et devient un
+        /// débris balistique indépendant (le disque tourne avec sa roue, l'étrier
+        /// non ; ils sont séparés du pneu/jante).
+        /// </summary>
+        private void OnWheelSubPartDetached(int index, WheelSubPart subPart)
+        {
+            if (index < 0 || index >= Vehicle.Wheels.Length)
+                return;
+            Wheel wheel = Vehicle.Wheels[index];
+
+            if (subPart == WheelSubPart.Disc)
+            {
+                Transform disc = _discVisuals[index];
+                if (disc == null)
+                    return;
+                Vector3 velocity = ToVector3(wheel.DiscDetachVelocity);
+                velocity.y = Mathf.Max(velocity.y, 0f) + 0.9f;
+                float radius = Mathf.Max(0.08f, wheel.Radius * 0.58f);
+
+                disc.SetParent(null, true);
+                disc.name = $"BrakeDiscDebris_{index}";
+                WheelDebris debris = disc.gameObject.AddComponent<WheelDebris>();
+                debris.Initialize(velocity, wheel.AngularVelocity, radius, Vehicle.World.GroundHeight);
+                _discVisuals[index] = null;
+                _looseDebris.Add(disc.gameObject);
+                return;
+            }
+
+            Transform caliper = _caliperVisuals[index];
+            if (caliper == null)
+                return;
+            Vector3 caliperVelocity = ToVector3(wheel.CaliperDetachVelocity);
+            caliperVelocity.y = Mathf.Max(caliperVelocity.y, 0f) + 1.1f;
+            caliper.SetParent(null, true);
+            caliper.name = $"CaliperDebris_{index}";
+            WheelDebris caliperDebris = caliper.gameObject.AddComponent<WheelDebris>();
+            caliperDebris.Initialize(caliperVelocity, 0f, 0.10f, Vehicle.World.GroundHeight);
+            _caliperVisuals[index] = null;
+            _looseDebris.Add(caliper.gameObject);
         }
 
         private void RestoreDetachedWheelVisuals()
         {
-            for (int i = 0; i < _detachedWheelVisuals.Count; i++)
+            for (int i = 0; i < _looseDebris.Count; i++)
             {
-                int index = _detachedWheelVisuals[i];
-                if (index < 0 || index >= WheelVisuals.Length)
-                    continue;
-                if (WheelVisuals[index] != null)
-                    Destroy(WheelVisuals[index].gameObject);
-                WheelVisuals[index] = CreateWheelVisual(index);
+                if (_looseDebris[i] != null)
+                    Destroy(_looseDebris[i]);
             }
-            _detachedWheelVisuals.Clear();
+            _looseDebris.Clear();
+
+            for (int i = 0; i < WheelVisuals.Length; i++)
+            {
+                if (WheelVisuals[i] != null)
+                    Destroy(WheelVisuals[i].gameObject);
+                if (_caliperVisuals[i] != null)
+                    Destroy(_caliperVisuals[i].gameObject);
+                WheelVisuals[i] = null;
+                _spinRoots[i] = null;
+                _discVisuals[i] = null;
+                _caliperVisuals[i] = null;
+            }
+
+            for (int i = 0; i < WheelVisuals.Length; i++)
+                WheelVisuals[i] = CreateWheelVisual(i);
         }
 
         private void UpdateBrakeLights()
@@ -832,44 +914,114 @@ namespace BeamMG.Runtime.Vehicle
         {
             Wheel wheel = Vehicle.Wheels[index];
             float radius = wheel.Radius > 0f ? wheel.Radius : Vehicle.WheelRadius;
-
-            GameObject wheelObject = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            wheelObject.name = $"Wheel_{index}";
-            wheelObject.transform.SetParent(transform, false);
-            // Cylindre Unity : rayon 0,5 et hauteur 2 avant échelle. L'axe Y
-            // local est aligné sur l'essieu par UpdateVisuals.
             float width = Mathf.Max(0.12f, WheelWidth);
-            wheelObject.transform.localScale = new Vector3(
-                radius * 2f,
-                width * 0.5f,
-                radius * 2f);
-            RemoveCollider(wheelObject);
-            wheelObject.GetComponent<MeshRenderer>().sharedMaterial = _wheelMaterial;
 
-            // Jante / moyeu : disque métallique affleurant sur les deux faces
-            // du pneu, pour lire une vraie roue au lieu d'un bloc noir.
-            GameObject rimObject = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            rimObject.name = "Rim";
-            rimObject.transform.SetParent(wheelObject.transform, false);
-            rimObject.transform.localPosition = Vector3.zero;
-            rimObject.transform.localRotation = Quaternion.identity;
-            rimObject.transform.localScale = new Vector3(0.66f, 1.04f, 0.66f);
-            RemoveCollider(rimObject);
-            rimObject.GetComponent<MeshRenderer>().sharedMaterial = _rimMaterial;
+            // Racine : pose monde (position + rotation essieu), sans rotation
+            // de spin. Les sous-objets pneu/jante/disque tournent ensemble
+            // dans spinRoot ; l'étrier est un transform séparé qui ne tourne
+            // pas avec la roue.
+            GameObject wheelObject = new GameObject($"Wheel_{index}");
+            wheelObject.transform.SetParent(transform, false);
 
-            // Disque de frein : tourne avec la roue, décalé vers l'intérieur
-            // (le signe suit le côté : l'axe local Y de la roue pointe vers +X
-            // monde, donc intérieur = -Y à droite, +Y à gauche).
-            GameObject discObject = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            discObject.name = "BrakeDisc";
-            discObject.transform.SetParent(wheelObject.transform, false);
-            discObject.transform.localPosition = new Vector3(
-                0f, wheel.IsLeft ? 0.45f : -0.45f, 0f);
-            discObject.transform.localRotation = Quaternion.identity;
-            discObject.transform.localScale = new Vector3(0.63f, 0.12f, 0.63f);
-            RemoveCollider(discObject);
-            discObject.GetComponent<MeshRenderer>().sharedMaterial = _discMaterial;
+            GameObject spinObject = new GameObject($"WheelSpin_{index}");
+            spinObject.transform.SetParent(wheelObject.transform, false);
+            Transform spinRoot = spinObject.transform;
+            _spinRoots[index] = spinRoot;
+
+            Vector3 meshScale = new Vector3(radius, width, radius);
+
+            CreateWheelPartVisual(
+                "tire", "Tire", _wheelMaterial, spinRoot,
+                meshScale,
+                PrimitiveType.Cylinder,
+                new Vector3(radius * 2f, width * 0.5f, radius * 2f),
+                Vector3.zero);
+
+            CreateWheelPartVisual(
+                "rim", "Rim", _rimMaterial, spinRoot,
+                meshScale,
+                PrimitiveType.Cylinder,
+                new Vector3(radius * 1.32f, width * 0.52f, radius * 1.32f),
+                Vector3.zero);
+
+            // Disque côté intérieur de la roue (l'axe local Y pointe vers +X
+            // monde : intérieur = +Y à gauche, -Y à droite).
+            float discOffset = (wheel.IsLeft ? 1f : -1f) * 0.22f * width;
+            Transform disc = CreateWheelPartVisual(
+                "brake_disc", "BrakeDisc", _discMaterial, spinRoot,
+                meshScale,
+                PrimitiveType.Cylinder,
+                new Vector3(radius * 1.16f, width * 0.06f, radius * 1.16f),
+                new Vector3(0f, discOffset, 0f));
+            disc.localPosition = new Vector3(0f, discOffset, 0f);
+            _discVisuals[index] = disc;
+
+            // Étrier : racine indépendante, recalée chaque frame dans le
+            // repère de la roue mais sans spin.
+            GameObject caliperRoot = new GameObject($"Caliper_{index}");
+            caliperRoot.transform.SetParent(transform, false);
+            CreateWheelPartVisual(
+                "caliper", "CaliperMesh", _caliperMaterial, caliperRoot.transform,
+                meshScale,
+                PrimitiveType.Cube,
+                new Vector3(radius * 0.22f, width * 0.30f, radius * 0.18f),
+                new Vector3(0f, 0f, radius * 0.55f));
+            _caliperVisuals[index] = caliperRoot.transform;
+
             return wheelObject.transform;
+        }
+
+        /// <summary>
+        /// Instancie un OBJ original généré par tools/blender/generate_wheel_parts.py
+        /// (Resources/BeamMG/Wheel), avec repli sur une primitive si absent.
+        /// Retourne le transform de la sous-partie.
+        /// </summary>
+        private static Transform CreateWheelPartVisual(
+            string resourceName,
+            string objectName,
+            Material material,
+            Transform parent,
+            Vector3 meshScale,
+            PrimitiveType fallbackType,
+            Vector3 fallbackScale,
+            Vector3 fallbackLocalPosition)
+        {
+            GameObject prefab = Resources.Load<GameObject>("BeamMG/Wheel/" + resourceName);
+            if (prefab != null)
+            {
+                GameObject part = Instantiate(prefab, parent, false);
+                part.name = objectName;
+                part.transform.localPosition = Vector3.zero;
+                part.transform.localRotation = Quaternion.identity;
+                part.transform.localScale = meshScale;
+                RemoveCollider(part);
+                MeshRenderer[] renderers = part.GetComponentsInChildren<MeshRenderer>();
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    Material[] materials = renderers[i].sharedMaterials;
+                    if (materials == null || materials.Length == 0)
+                    {
+                        renderers[i].sharedMaterial = material;
+                    }
+                    else
+                    {
+                        for (int m = 0; m < materials.Length; m++)
+                            materials[m] = material;
+                        renderers[i].sharedMaterials = materials;
+                    }
+                }
+                return part.transform;
+            }
+
+            GameObject fallback = GameObject.CreatePrimitive(fallbackType);
+            fallback.name = objectName;
+            fallback.transform.SetParent(parent, false);
+            fallback.transform.localPosition = fallbackLocalPosition;
+            fallback.transform.localRotation = Quaternion.identity;
+            fallback.transform.localScale = fallbackScale;
+            RemoveCollider(fallback);
+            fallback.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return fallback.transform;
         }
 
         private static void RemoveCollider(GameObject go)

@@ -2,6 +2,13 @@ using System;
 
 namespace BeamMG.Simulation.Vehicle
 {
+    /// <summary>Sous-pièces de roue pouvant se détacher séparément (2C).</summary>
+    public enum WheelSubPart
+    {
+        Disc = 0,
+        Caliper = 1,
+    }
+
     /// <summary>Une roue pilotée par raycast depuis un node d'ancrage du châssis.</summary>
     public sealed class Wheel
     {
@@ -51,6 +58,14 @@ namespace BeamMG.Simulation.Vehicle
         public Float3 DetachVelocity;
         /// <summary>Vitesse de rotation de la roue au moment de l'arrachement (rad/s).</summary>
         public float DetachSpin;
+
+        // --- Sous-pièces de roue détachables séparément (2C) ---
+        /// <summary>Disque de frein arraché (seuil plus bas que la roue).</summary>
+        public bool IsDiscDetached;
+        /// <summary>Étrier de frein arraché (seuil plus haut que la roue).</summary>
+        public bool IsCaliperDetached;
+        public Float3 DiscDetachVelocity;
+        public Float3 CaliperDetachVelocity;
 
         public Wheel(int anchor, bool isFront, bool isLeft, bool isDriven)
         {

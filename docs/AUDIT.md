@@ -377,17 +377,31 @@ l'art pass.
   `Reset`. HUD : `· n ouvrante(s)`. Vérifié en live : capot sur charnière après
   choc (55/58 attaches cassées, axe intact) et capot maintenu au seuil par
   rupture contrôlée ; capture `docs/captures/parts-2c-hinges.png`.
-- Tests : `WheelDamageTests` (6 EditMode) + `HingeTests` (7 EditMode : seuil,
-  butée/axe, capot/malle, ailes, désactivation, préparation de l'axe, reset) +
-  `Parts2CPlayModeTests` (3 PlayMode sur la Mistral : crash 94 km/h → roue +
-  débris puis reset, capot sur charnière puis reset, émission des feux au
-  freinage).
+- Disques/étriers/jantes séparés : `tools/blender/generate_wheel_parts.py`
+  (Blender 5.3 headless) génère quatre OBJ originaux normalisés (`tire`,
+  `rim` 5 branches, `brake_disc`, `caliper`) dans
+  `Assets/_Project/Resources/BeamMG/Wheel/`. `Wheel` expose `IsDiscDetached`,
+  `IsCaliperDetached`, `DiscDetachVelocity`, `CaliperDetachVelocity` ; mêmes
+  impacts localisés que la roue avec seuils propres (mur/sol : disque 10/18,
+  roue 12/22, étrier 16/26 m/s), événement `WheelSubPartDetached`, compteurs
+  `DetachedDiscCount`/`DetachedCaliperCount`. Visuel : racine de roue (pose),
+  `spinRoot` (pneu + jante + disque tournent), étrier séparé sans spin ;
+  chaque sous-partie arrachée devient un `WheelDebris` indépendant
+  (`BrakeDiscDebris_i`, `WheelDebris_i`, `CaliperDebris_i`), `Reset` recrée
+  roues et étriers et nettoie tous les débris. Capture
+  `docs/captures/parts-2c-wheel-parts.png` (jante, pneu, disque et étrier
+  visibles).
+- Tests : `WheelDamageTests` (6 EditMode) + `HingeTests` (7 EditMode) +
+  `WheelSubPartTests` (6 EditMode : seuils disque/étrier/roue, impacts
+  successifs, sol, reset, conduite normale) + `Parts2CPlayModeTests` (4
+  PlayMode sur la Mistral : crash 94 km/h → roue + débris puis reset, capot
+  sur charnière puis reset, sous-pièces de roue en débris séparés puis reset,
+  émission des feux au freinage).
 - Crash 94 km/h vérifié en live : 4 roues arrachées, 4 débris, HUD
   `Roues au sol : 0/4 · 4 arrachée(s)`.
 - **Non fait (reporté)** : limites/ouverture interactive des ouvrants (la
   charnière est passive : elle retient et laisse pendre, sans angle piloté),
-  disques/étriers séparés (fondus dans le visuel de roue), textures URP
-  (aucune texture dans le lab local).
+  textures URP (aucune texture dans le lab local ; la passe art reste à faire).
 
 ### P0/P1 restant
 - 2B : débris autonomes poolés + budget, libération des bindings, mesure perf
@@ -395,8 +409,8 @@ l'art pass.
   l'éditeur — au-dessus du budget 16,6 ms avec le rendu ; Burst runtime ou
   réduction du jeu de pièces à arbitrer), tests de détachement dédiés, capture
   visuelle de crash.
-- 2C restant : limites/ouverture interactive des ouvrants, disques/étriers
-  détachables séparément, matériaux URP avec textures, coût 45 meshes.
+- 2C restant : limites/ouverture interactive des ouvrants, matériaux URP
+  avec textures originales, coût 45 meshes.
 - P2 restant : contacts véhicule-véhicule continus (swept/broad-phase), scénario
   skidpad ISO 4138 chiffré (rayon vs vitesse), step steer ISO 7401 et double
   changement de voie ISO 3888-1 en tests dédiés, Burst runtime.

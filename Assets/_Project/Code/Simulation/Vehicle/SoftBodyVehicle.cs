@@ -148,6 +148,16 @@ namespace BeamMG.Simulation.Vehicle
         /// <summary>Émis (index de roue) au pas exact où une roue est arrachée.</summary>
         public event Action<int> WheelDetached;
 
+        // Sous-pièces (2C) : mêmes impacts localisés que la roue, seuils propres.
+        public float WheelDiscDetachImpactSpeed = 10f;
+        public float WheelDiscGroundImpactSpeed = 18f;
+        public float WheelCaliperDetachImpactSpeed = 16f;
+        public float WheelCaliperGroundImpactSpeed = 26f;
+        public int DetachedDiscCount { get; private set; }
+        public int DetachedCaliperCount { get; private set; }
+        /// <summary>Émis (index de roue, sous-pièce) quand disque ou étrier est arraché.</summary>
+        public event Action<int, WheelSubPart> WheelSubPartDetached;
+
         private float _totalMass;
         private int _drivenWheelCount;
         private int _frontWheelCount;
@@ -342,8 +352,14 @@ namespace BeamMG.Simulation.Vehicle
                 wheel.IsDetached = false;
                 wheel.DetachVelocity = Float3.Zero;
                 wheel.DetachSpin = 0f;
+                wheel.IsDiscDetached = false;
+                wheel.IsCaliperDetached = false;
+                wheel.DiscDetachVelocity = Float3.Zero;
+                wheel.CaliperDetachVelocity = Float3.Zero;
             }
             DetachedWheelCount = 0;
+            DetachedDiscCount = 0;
+            DetachedCaliperCount = 0;
 
             Throttle = 0f;
             Brake = 0f;
@@ -681,36 +697,67 @@ namespace BeamMG.Simulation.Vehicle
         /// </summary>
         private void UpdateWheelDamage()
         {
-            if (WheelDetachRadius <= 0f || WheelDetachImpactSpeed <= 0f)
+            if (WheelDetachRadius <= 0f)
                 return;
 
             float region2 = WheelDetachRadius * WheelDetachRadius;
             for (int w = 0; w < Wheels.Length; w++)
             {
                 Wheel wheel = Wheels[w];
-                if (wheel.IsDetached)
-                    continue;
-
                 Float3 center = ComputeWheelCenter(wheel, 0f);
-                bool hit = false;
+                float wallImpact = 0f;
+                float groundImpact = 0f;
                 for (int i = 0; i < World.NodeCount; i++)
                 {
                     float impact = World.NodeImpactSpeed(i);
                     if (impact <= 0f)
                         continue;
-                    float threshold = World.NodeImpactSource(i) == 2
-                        ? WheelDetachGroundImpactSpeed
-                        : WheelDetachImpactSpeed;
-                    if (threshold <= 0f || impact < threshold)
-                        continue;
                     Float3 delta = World.Nodes[i].Position - center;
                     if (delta.SqrMagnitude > region2)
                         continue;
-                    hit = true;
-                    break;
+                    if (World.NodeImpactSource(i) == 2)
+                    {
+                        if (impact > groundImpact)
+                            groundImpact = impact;
+                    }
+                    else if (impact > wallImpact)
+                    {
+                        wallImpact = impact;
+                    }
                 }
 
-                if (!hit)
+                if (wallImpact <= 0f && groundImpact <= 0f)
+                    continue;
+
+                bool discHit = !wheel.IsDiscDetached &&
+                    ((WheelDiscDetachImpactSpeed > 0f && wallImpact >= WheelDiscDetachImpactSpeed) ||
+                     (WheelDiscGroundImpactSpeed > 0f && groundImpact >= WheelDiscGroundImpactSpeed));
+                if (discHit)
+                {
+                    wheel.IsDiscDetached = true;
+                    wheel.DiscDetachVelocity = World.Nodes[wheel.Anchor].Velocity;
+                    DetachedDiscCount++;
+                    WheelSubPartDetached?.Invoke(w, WheelSubPart.Disc);
+                }
+
+                bool caliperHit = !wheel.IsCaliperDetached &&
+                    ((WheelCaliperDetachImpactSpeed > 0f && wallImpact >= WheelCaliperDetachImpactSpeed) ||
+                     (WheelCaliperGroundImpactSpeed > 0f && groundImpact >= WheelCaliperGroundImpactSpeed));
+                if (caliperHit)
+                {
+                    wheel.IsCaliperDetached = true;
+                    wheel.CaliperDetachVelocity = World.Nodes[wheel.Anchor].Velocity;
+                    DetachedCaliperCount++;
+                    WheelSubPartDetached?.Invoke(w, WheelSubPart.Caliper);
+                }
+
+                if (wheel.IsDetached || WheelDetachImpactSpeed <= 0f)
+                    continue;
+
+                bool wheelHit =
+                    (WheelDetachImpactSpeed > 0f && wallImpact >= WheelDetachImpactSpeed) ||
+                    (WheelDetachGroundImpactSpeed > 0f && groundImpact >= WheelDetachGroundImpactSpeed);
+                if (!wheelHit)
                     continue;
 
                 wheel.IsDetached = true;

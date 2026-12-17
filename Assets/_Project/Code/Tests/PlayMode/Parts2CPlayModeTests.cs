@@ -84,6 +84,85 @@ namespace BeamMG.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Mistral_WheelSubParts_DetachAsSeparateDebris_ResetRestoresThem()
+        {
+            SceneManager.LoadScene("TestMap");
+            yield return null;
+            yield return null;
+            yield return new WaitForSeconds(0.3f);
+
+            VehicleController controller =
+                GameObject.Find("Vehicle").GetComponent<VehicleController>();
+            if (!controller.Vehicle.HasSemanticParts)
+                Assert.Ignore("lab BeamNG local absent : Mistral non chargée");
+
+            controller.InputEnabled = false;
+            SoftBodyVehicle vehicle = controller.Vehicle;
+            try
+            {
+                int node = 0;
+                float best = float.MaxValue;
+                Float3 wheelPosition = vehicle.Wheels[0].WorldPosition;
+                for (int i = 0; i < vehicle.World.NodeCount; i++)
+                {
+                    float distance = (vehicle.World.Nodes[i].Position - wheelPosition).SqrMagnitude;
+                    if (distance < best)
+                    {
+                        best = distance;
+                        node = i;
+                    }
+                }
+
+                // 20 m/s localisé : disque (10), étrier (16) et roue (12).
+                vehicle.World.NotifyNodeImpact(node, 20f, 1);
+                vehicle.Step(1f / 60f);
+                yield return null;
+                yield return null;
+
+                Assert.That(vehicle.Wheels[0].IsDiscDetached, Is.True);
+                Assert.That(vehicle.Wheels[0].IsCaliperDetached, Is.True);
+                Assert.That(vehicle.Wheels[0].IsDetached, Is.True);
+                Assert.That(vehicle.DetachedDiscCount, Is.EqualTo(1));
+                Assert.That(vehicle.DetachedCaliperCount, Is.EqualTo(1));
+
+                WheelDebris[] debris = Object.FindObjectsByType<WheelDebris>(FindObjectsSortMode.None);
+                bool hasWheel = false, hasDisc = false, hasCaliper = false;
+                for (int i = 0; i < debris.Length; i++)
+                {
+                    string name = debris[i].gameObject.name;
+                    if (name == "WheelDebris_0") hasWheel = true;
+                    if (name == "BrakeDiscDebris_0") hasDisc = true;
+                    if (name == "CaliperDebris_0") hasCaliper = true;
+                }
+                Assert.That(hasWheel, Is.True, "le pneu/jante doit devenir un débris WheelDebris_0");
+                Assert.That(hasDisc, Is.True, "le disque doit devenir un débris séparé BrakeDiscDebris_0");
+                Assert.That(hasCaliper, Is.True, "l'étrier doit devenir un débris séparé CaliperDebris_0");
+
+                controller.ResetToSpawn();
+                yield return null;
+                yield return null;
+
+                Assert.That(vehicle.DetachedDiscCount, Is.EqualTo(0));
+                Assert.That(vehicle.DetachedCaliperCount, Is.EqualTo(0));
+                Assert.That(vehicle.DetachedWheelCount, Is.EqualTo(0));
+                for (int i = 0; i < vehicle.Wheels.Length; i++)
+                {
+                    Assert.That(vehicle.Wheels[i].IsDiscDetached, Is.False);
+                    Assert.That(vehicle.Wheels[i].IsCaliperDetached, Is.False);
+                    Assert.That(vehicle.Wheels[i].IsDetached, Is.False);
+                }
+                WheelDebris[] afterReset =
+                    Object.FindObjectsByType<WheelDebris>(FindObjectsSortMode.None);
+                Assert.That(afterReset.Length, Is.EqualTo(0),
+                    "Reset doit nettoyer les débris de roue, disque et étrier");
+            }
+            finally
+            {
+                controller.InputEnabled = true;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Mistral_Hood_HalfAttachesBroken_StaysHinged_ResetRestoresIt()
         {
             SceneManager.LoadScene("TestMap");
